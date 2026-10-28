@@ -1,0 +1,51 @@
+import Foundation
+import XCTest
+@testable import CratePrep
+
+final class ScriptActionTests: XCTestCase {
+    private let source = URL(fileURLWithPath: "/Users/test/Downloads/Neue Songs")
+
+    func testUpdateTracksPassesSourceAndOptions() {
+        let args = ScriptAction.updateTracks.arguments(source: source, dryRun: true, clearNew: true)
+
+        XCTAssertEqual(args, ["--quelle", "/Users/test/Downloads/Neue Songs", "--dry-run", "--neu-leeren"])
+    }
+
+    func testActionsWithoutSourceIgnoreFolderAndUnsupportedOptions() {
+        let fix = ScriptAction.all.first { $0.id == "fix" }!
+
+        XCTAssertEqual(fix.arguments(source: source, dryRun: false, clearNew: true), [])
+        XCTAssertTrue(fix.canRun(source: nil))
+    }
+
+    func testSourceActionsNeedAFolder() {
+        let sourceActions = ([ScriptAction.updateTracks] + ScriptAction.all).filter(\.needsSource)
+
+        XCTAssertEqual(sourceActions.map(\.id), ["update", "import"])
+        XCTAssertTrue(sourceActions.allSatisfy { !$0.canRun(source: nil) && $0.canRun(source: source) })
+    }
+
+    func testEveryProjectScriptHasAnAction() throws {
+        let scripts = Set(([ScriptAction.updateTracks] + ScriptAction.all).map(\.script))
+        let projectRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let helperModules: Set = ["genre_config.py", "audio_convert.py"]
+        let projectScripts = try FileManager.default.contentsOfDirectory(atPath: projectRoot.path)
+            .filter { $0.hasSuffix(".py") && !helperModules.contains($0) }
+
+        XCTAssertEqual(scripts, Set(projectScripts))
+    }
+}
+
+final class UTF8BufferTests: XCTestCase {
+    func testKeepsSplitUmlautUntilComplete() {
+        let bytes = Array("Größe".utf8)          // "ö" = 2 Bytes
+        var buffer = Data(bytes[0..<3])          // "Gr" + erstes Byte von "ö"
+
+        XCTAssertEqual(UTF8Buffer.drainDecodable(&buffer), "Gr")
+        buffer.append(contentsOf: bytes[3...])
+        XCTAssertEqual(UTF8Buffer.drainDecodable(&buffer), "öße")
+        XCTAssertTrue(buffer.isEmpty)
+    }
+}
