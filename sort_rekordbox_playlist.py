@@ -178,8 +178,13 @@ def sync_playlist(db: MasterDatabase, parent, name: str, songs: list, all_ids: s
 
 
 def sync_genre(db: MasterDatabase, tracks, genre: str, songs: list, all_ids: set[str], dry_run: bool) -> int:
-    """Kleines Genre -> eine Wiedergabeliste; großes Genre -> Ordner mit 'Alle' + BPM-Listen."""
-    if len(songs) < MIN_SONGS_FOR_BPM_SPLIT:
+    """Kleines Genre -> eine Wiedergabeliste; großes Genre -> Ordner mit 'Alle' + BPM-Listen.
+
+    Ein bestehender Genre-Ordner bleibt, auch wenn das Genre geschrumpft ist – sonst würden
+    seine Listen nicht mehr abgeglichen und behielten umsortierte Songs.
+    """
+    has_folder = find_child(db, tracks, genre, is_folder=True) is not None
+    if len(songs) < MIN_SONGS_FOR_BPM_SPLIT and not has_folder:
         return sync_playlist(db, tracks, genre, songs, all_ids, dry_run, label=genre)
 
     # Eine frühere Genre-Wiedergabeliste wird als 'Alle' in den Genre-Ordner übernommen

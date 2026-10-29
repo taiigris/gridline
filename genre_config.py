@@ -43,7 +43,7 @@ UNKNOWN_GENRE = "Unbekanntes Genre"
 # Ein Genre in eine eigene Zeile verschieben = eigene Wiedergabeliste.
 GENRE_GROUPS = {
     # House
-    "House": ["House", "Club-House"],
+    "House": ["House", "Club-House", "Acid", "Minimal House"],  # Acid, Minimal House = Beatport-Sub-Genres von House
     "Deep House": ["Deep House"],
     "Progressive House": ["Progressive House"],
     "Future House": ["Future House"],
@@ -51,9 +51,11 @@ GENRE_GROUPS = {
     "Latin House": ["Latin House", "Latino House"],
     "Bass House": ["Bass House"],
     "Electro House": ["Electro House"],
-    "Tech House": ["Tech House", "Deep Tech", "Latin Tech", "Minimal House"],
+    "Tech House": ["Tech House", "Latin Tech"],
+    "Minimal / Deep Tech": ["Minimal / Deep Tech", "Deep Tech"],
     "Afro House": ["Afro House", "Afro", "Afro / Latin", "Afro Melodic", "Afrohouse/Afrotech", "Afro Pop"],
-    "Indie Tech": ["Indie Tech", "Indie Dance"],
+    "Indie Tech": ["Indie Tech"],
+    "Indie Dance": ["Indie Dance"],
     # EDM
     "Mainstage": ["Mainstage", "House / EDM", "Future Rave"],
     "Big Room": ["Big Room"],
@@ -61,12 +63,10 @@ GENRE_GROUPS = {
     # Melodic / Techno
     "Melodic House & Techno": ["Melodic House & Techno", "Melodic House", "Melodic Techno"],
     "Electronica": ["Electronica"],
-    "Techno": ["Techno", "Techno (Peak Time / Driving)", "Peak Time", "Acid"],
+    "Techno": ["Techno", "Techno (Peak Time / Driving)", "Peak Time"],
     # Hard
     "Hard Techno": ["Hard Techno"],
-    "Hardstyle": ["Hardstyle"],
-    "Hard Dance": ["Hard Dance / Hardcore / Neo Rave"],
-    "Neo Rave": ["Neo Rave"],
+    "Hard Dance": ["Hard Dance / Hardcore / Neo Rave", "Neo Rave", "Hardstyle"],
     # Trance
     "Trance": ["Trance (Main Floor)", "Vocal Trance", "Hard Trance"],
     "Psytrance": ["Psy-Trance"],

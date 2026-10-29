@@ -30,7 +30,8 @@ final class ScriptActionTests: XCTestCase {
         let projectRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let helperModules: Set = ["genre_config.py", "audio_convert.py"]
+        // Hilfsmodule und Werkzeuge nur für die Kommandozeile (fix_genres.py braucht eine eigene Liste)
+        let helperModules: Set = ["genre_config.py", "audio_convert.py", "fix_genres.py"]
         let projectScripts = try FileManager.default.contentsOfDirectory(atPath: projectRoot.path)
             .filter { $0.hasSuffix(".py") && !helperModules.contains($0) }
 

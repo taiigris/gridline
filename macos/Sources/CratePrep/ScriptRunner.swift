@@ -26,7 +26,16 @@ final class ScriptRunner {
             return
         }
         do {
-            try AppPaths.ensureConfig()
+            switch try AppPaths.ensureConfig() {
+            case .updated:
+                log += "\nℹ︎ Einstellungen auf den Stand dieser App-Version gebracht (genre_config.py).\n"
+            case .customizedButOutdated:
+                log += "\n⚠︎ Deine Einstellungen (genre_config.py) sind selbst geändert und älter als die Vorlage "
+                    + "dieser App-Version – sie bleiben, wie sie sind. Neue Vorlage: "
+                    + "\(AppPaths.defaultConfig.path)\n"
+            case .upToDate, .created:
+                break
+            }
         } catch {
             finish(action, result: .failure("Einstellungen konnten nicht angelegt werden: \(error.localizedDescription)"))
             return
