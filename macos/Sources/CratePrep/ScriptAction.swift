@@ -11,13 +11,18 @@ struct ScriptAction: Identifiable, Hashable {
     var needsSource = false
     /// Versteht --neu-leeren.
     var supportsClearNew = false
+    /// Versteht die Hot-Cue-Optionen --bestehende und --last-drop-ergaenzen.
+    var supportsHotCueOptions = false
 
     /// Kommandozeilen-Argumente für das Skript (ohne Python und Skriptpfad).
-    func arguments(source: URL?, dryRun: Bool, clearNew: Bool) -> [String] {
+    func arguments(source: URL?, dryRun: Bool, clearNew: Bool,
+                   includeExisting: Bool = false, addLastDrop: Bool = false) -> [String] {
         var args: [String] = []
         if needsSource, let source { args += ["--quelle", source.path] }
         if dryRun { args.append("--dry-run") }
         if clearNew && supportsClearNew { args.append("--neu-leeren") }
+        if includeExisting && supportsHotCueOptions { args.append("--bestehende") }
+        if addLastDrop && supportsHotCueOptions { args.append("--last-drop-ergaenzen") }
         return args
     }
 
@@ -29,9 +34,15 @@ struct ScriptAction: Identifiable, Hashable {
 extension ScriptAction {
     static let updateTracks = ScriptAction(
         id: "update", title: "Update Tracks",
-        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach Genre/BPM einsortieren. Songs, die schon in Rekordbox sind, werden erkannt und übersprungen.",
+        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach Genre/BPM einsortieren. Songs, die schon in Rekordbox sind, werden erkannt und übersprungen. Zum Schluss werden nicht analysierte Songs in „Tracks/Nicht analysiert“ gesammelt.",
         symbol: "arrow.triangle.2.circlepath", script: "update_tracks.py",
         needsSource: true, supportsClearNew: true)
+
+    /// Optional, nie Teil von „Update Tracks“: setzt Hot Cues nur bei Songs ganz ohne Markierungen.
+    static let autoHotCues = ScriptAction(
+        id: "hotcues", title: "Hot Cues automatisch setzen (optional)",
+        summary: "Setzt 3–5 Hot Cues (Intro, Drop, Break, Last Drop, Outro) aus der Rekordbox-Phrasenanalyse – nur für Songs in „Neu“, mit Schalter auch für bestehende. Songs mit vorhandenen Cues, Memory Cues oder Loops bleiben unverändert.",
+        symbol: "flag", script: "auto_hot_cues.py", supportsHotCueOptions: true)
 
     /// Alle Einzelfunktionen in sinnvoller Reihenfolge.
     static let all: [ScriptAction] = [
@@ -51,6 +62,11 @@ extension ScriptAction {
             id: "sort", title: "Nach Genre & BPM sortieren",
             summary: "„Tracks/All“ in Genre- und BPM-Listen einsortieren, Neues zusätzlich in „Neu“.",
             symbol: "music.note.list", script: "sort_rekordbox_playlist.py", supportsClearNew: true),
+        ScriptAction(
+            id: "analysis", title: "Analyse prüfen",
+            summary: "Neue und schon einsortierte Songs ohne Rekordbox-Analyse in „Tracks/Nicht analysiert“ sammeln – dort in Rekordbox alle markieren und analysieren.",
+            symbol: "waveform.badge.magnifyingglass", script: "check_analysis.py"),
+        ScriptAction.autoHotCues,
         ScriptAction(
             id: "sets", title: "Sets nach „Tracks/Sets“",
             summary: "Set-Wiedergabelisten aus den Einstellungen in den Ordner „Tracks/Sets“ verschieben.",

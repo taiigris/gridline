@@ -18,6 +18,27 @@ final class ScriptActionTests: XCTestCase {
         XCTAssertTrue(fix.canRun(source: nil))
     }
 
+    func testHotCuesOnlyForNewSongsUnlessExistingIsChosen() {
+        let action = ScriptAction.autoHotCues
+
+        XCTAssertEqual(action.arguments(source: nil, dryRun: false, clearNew: true), [])
+        XCTAssertEqual(action.arguments(source: nil, dryRun: true, clearNew: false, includeExisting: true),
+                       ["--dry-run", "--bestehende"])
+        XCTAssertEqual(action.arguments(source: nil, dryRun: false, clearNew: false, includeExisting: true,
+                                        addLastDrop: true),
+                       ["--bestehende", "--last-drop-ergaenzen"])
+    }
+
+    func testOtherActionsIgnoreExistingSongsOption() {
+        let others = ([ScriptAction.updateTracks] + ScriptAction.all).filter { $0 != ScriptAction.autoHotCues }
+
+        XCTAssertTrue(others.allSatisfy {
+            let args = $0.arguments(source: source, dryRun: false, clearNew: false, includeExisting: true,
+                                    addLastDrop: true)
+            return !args.contains("--bestehende") && !args.contains("--last-drop-ergaenzen")
+        })
+    }
+
     func testSourceActionsNeedAFolder() {
         let sourceActions = ([ScriptAction.updateTracks] + ScriptAction.all).filter(\.needsSource)
 

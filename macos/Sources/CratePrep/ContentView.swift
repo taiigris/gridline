@@ -7,6 +7,9 @@ struct ContentView: View {
     @AppStorage("sourceFolderPath") private var sourceFolderPath = ""
     @State private var dryRun = false
     @State private var clearNew = false
+    /// Bewusst nicht gespeichert: nach jedem Start wieder aus.
+    @State private var hotCuesForExistingSongs = false
+    @State private var hotCuesAddLastDrop = false
 
     private var sourceFolder: URL? {
         sourceFolderPath.isEmpty ? nil : URL(fileURLWithPath: sourceFolderPath)
@@ -74,6 +77,10 @@ struct ContentView: View {
             }
             Toggle("Probelauf – nur anzeigen, nichts ändern", isOn: $dryRun)
             Toggle("„Neu“ vor dem Einsortieren leeren", isOn: $clearNew)
+            Toggle("Hot Cues auch für bestehende Songs setzen (nicht nur „Neu“)", isOn: $hotCuesForExistingSongs)
+                .help("Gilt nur für „Hot Cues automatisch setzen“. Songs mit vorhandenen Markierungen bleiben immer unverändert.")
+            Toggle("„Last Drop“ bei automatisch gesetzten Cues ergänzen", isOn: $hotCuesAddLastDrop)
+                .help("Nur Songs, deren Cues alle noch unverändert von CratePrep stammen. Vorhandene Cues werden nicht angefasst.")
         }
     }
 
@@ -115,7 +122,23 @@ struct ContentView: View {
     }
 
     private func run(_ action: ScriptAction) {
-        runner.run(action, source: sourceFolder, dryRun: dryRun, clearNew: clearNew)
+        if action.supportsHotCueOptions && !dryRun && !confirmHotCues() { return }
+        runner.run(action, source: sourceFolder, dryRun: dryRun, clearNew: clearNew,
+                   includeExisting: hotCuesForExistingSongs, addLastDrop: hotCuesAddLastDrop)
+    }
+
+    /// Bewusste Entscheidung vor dem Schreiben von Hot Cues.
+    private func confirmHotCues() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Hot Cues automatisch setzen?"
+        let scope = hotCuesForExistingSongs ? "alle Songs in „Tracks/All“ und „Neu“" : "die Songs in „Tracks/Neu“"
+        let lastDrop = hotCuesAddLastDrop
+            ? " Songs mit unveränderten CratePrep-Cues bekommen zusätzlich den fehlenden „Last Drop“." : ""
+        alert.informativeText = "Betrifft \(scope). Songs mit eigenen Hot Cues, Memory Cues oder Loops "
+            + "bleiben unverändert.\(lastDrop) Tipp: Vorher einen Probelauf machen."
+        alert.addButton(withTitle: "Hot Cues setzen")
+        alert.addButton(withTitle: "Abbrechen")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func chooseSourceFolder() {

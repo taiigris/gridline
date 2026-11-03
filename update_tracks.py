@@ -6,6 +6,8 @@ Führt nacheinander aus (Beatport-Stream-Tools sind bewusst nicht dabei):
     2. convert_flac_to_aiff.py     – FLACs, die schon in Rekordbox sind, in AIFF umwandeln
     3. fix_export_files.py         – getarnte AAC-Dateien (.mp3) und fehlende Dateien reparieren
     4. sort_rekordbox_playlist.py  – nach Genre/BPM einsortieren, neue Songs zusätzlich in "Neu"
+    5. check_analysis.py           – neue und einsortierte Songs ohne Rekordbox-Analyse
+                                     in "Tracks/Nicht analysiert" sammeln
 
 Bricht ab, sobald ein Schritt fehlschlägt. Jeder Schritt legt vorher selbst ein Backup an.
 Rekordbox muss zum Schreiben geschlossen sein.
@@ -37,6 +39,7 @@ def build_steps(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
         ("FLACs in der Bibliothek in AIFF umwandeln", ["convert_flac_to_aiff.py", *common]),
         ("Dateien reparieren", ["fix_export_files.py", *common]),
         ("Nach Genre und BPM sortieren", ["sort_rekordbox_playlist.py", *sort_options]),
+        ("Analyse prüfen", ["check_analysis.py", *common]),
     ]
 
 

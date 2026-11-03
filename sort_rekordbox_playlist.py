@@ -47,6 +47,9 @@ from genre_config import (
     UNKNOWN_GENRE,
 )
 
+# Wird von check_analysis.py gepflegt; steht hier, damit beide Skripte denselben Namen nutzen
+UNANALYSED_PLAYLIST_NAME = "Nicht analysiert"
+
 GENRE_LOOKUP = {
     genre.casefold(): group for group, genres in GENRE_GROUPS.items() for genre in genres
 }
@@ -259,7 +262,8 @@ def sync_new_playlist(db: MasterDatabase, tracks, new_songs: list, clear: bool, 
 
 def report_unmanaged(db: MasterDatabase, tracks, genres: list[str]) -> None:
     """Zeigt Einträge in 'Tracks', die das Skript nicht (mehr) verwaltet – z. B. alte Genre-Listen."""
-    managed = {name.casefold() for name in genres + [PLAYLIST_NAME, NEW_PLAYLIST_NAME, SETS_FOLDER_NAME]}
+    other_lists = [PLAYLIST_NAME, NEW_PLAYLIST_NAME, SETS_FOLDER_NAME, UNANALYSED_PLAYLIST_NAME]
+    managed = {name.casefold() for name in genres + other_lists}
     unmanaged = [c.Name for c in db.get_playlist(ParentID=tracks.ID).all() if c.Name.casefold() not in managed]
     if unmanaged:
         print(f"\n[i] Nicht vom Skript verwaltet (bleibt unverändert, ggf. selbst löschen): {', '.join(unmanaged)}")

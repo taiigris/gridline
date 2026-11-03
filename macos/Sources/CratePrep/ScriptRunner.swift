@@ -19,7 +19,8 @@ final class ScriptRunner {
 
     var isRunning: Bool { runningAction != nil }
 
-    func run(_ action: ScriptAction, source: URL?, dryRun: Bool, clearNew: Bool) {
+    func run(_ action: ScriptAction, source: URL?, dryRun: Bool, clearNew: Bool,
+             includeExisting: Bool = false, addLastDrop: Bool = false) {
         guard !isRunning else { return }
         if let problem = AppPaths.missingComponents() {
             finish(action, result: .failure(problem))
@@ -41,7 +42,8 @@ final class ScriptRunner {
             return
         }
 
-        let arguments = action.arguments(source: source, dryRun: dryRun, clearNew: clearNew)
+        let arguments = action.arguments(source: source, dryRun: dryRun, clearNew: clearNew,
+                                         includeExisting: includeExisting, addLastDrop: addLastDrop)
         log += "\n▶︎ \(action.title)\(dryRun ? " (Probelauf)" : "")\n"
         log += "$ \(action.script) \(arguments.joined(separator: " "))\n\n"
         runningAction = action
