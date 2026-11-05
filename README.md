@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Macht neue Tracks CDJ-fertig – mit einem Klick.</strong><br>
-  FLAC ➔ AIFF, ab in Rekordbox, nach Genre und BPM einsortiert, Analyse geprüft und auf Wunsch mit Hot Cues.
+  FLAC ➔ AIFF, ab in Rekordbox, nach Genre und BPM einsortiert, Analyse geprüft und mit Hot Cues inkl. Last Drop.
 </p>
 
 <p align="center">
@@ -31,13 +31,13 @@ Beatgrid und Cues. CratePrep erledigt den Weg dahin:
 
 | | Funktion | Was passiert |
 |---|---|---|
-| 🔄 | **Update Tracks** | Alles in einem Durchgang: importieren, umwandeln, reparieren, sortieren, Analyse prüfen |
+| 🔄 | **Update Tracks** | Alles in einem Durchgang: importieren, umwandeln, reparieren, sortieren, Analyse prüfen, Hot Cues setzen |
 | ⬇️ | **Songs importieren** | Neue Songs aus dem Quellordner in `Tracks/All` aufnehmen – Titel, Künstler, Genre, BPM und Label aus den Tags. Vorhandene Songs werden erkannt |
 | 🌊 | **FLAC ➔ AIFF** | Verlustfrei umwandeln, Cues und Loops bleiben erhalten. Originale ➔ `~/Music/FLAC-Originale` |
 | 🔧 | **Export-Fehler reparieren** | Getarnte AAC-Dateien (`.mp3`) und fehlende Dateien in Sets reparieren |
 | 🎵 | **Nach Genre & BPM sortieren** | Genre-Ordner mit BPM-Listen, neue Songs zusätzlich in `Neu` |
 | 🔍 | **Analyse prüfen** | Neue *und* bereits einsortierte Songs ohne Rekordbox-Analyse in `Tracks/Nicht analysiert` sammeln |
-| 🚩 | **Hot Cues automatisch setzen** | *Optional:* Intro, Drop, Break, Last Drop und Outro aus der Phrasenanalyse |
+| 🚩 | **Hot Cues automatisch setzen** | Intro, Drop, Break, Last Drop und Outro aus der Phrasenanalyse – läuft auch in *Update Tracks* |
 | 📁 | **Sets nach `Tracks/Sets`** | Set-Wiedergabelisten an einem Ort sammeln |
 | 🔖 | **Cues von Streams übernehmen** | Hot Cues, Memory Cues und Loops von Beatport-Streams auf gekaufte Songs übertragen |
 | ⇄ | **Streams in Sets ersetzen** | Beatport-Streams in Sets gegen die gekauften Dateien tauschen (für den USB-Export) |
@@ -71,10 +71,11 @@ CratePrep schreibt direkt in die Rekordbox-Bibliothek. Deshalb gilt:
   verändert oder gelöscht.
 - **Mehrfach ausführen ist ungefährlich** – was schon erledigt ist, wird übersprungen.
 
-## Hot Cues automatisch setzen (optional)
+## Hot Cues automatisch setzen
 
-Standardmäßig aus und **nie Teil von „Update Tracks“**. Die Funktion läuft nur, wenn du sie selbst
-startest, und fragt vor dem Schreiben noch einmal nach.
+Läuft als **letzter Schritt von „Update Tracks“** – für die Songs in `Tracks/Neu`, inklusive Last Drop.
+Einzeln gestartet fragt die Funktion vor dem Schreiben noch einmal nach und kann auch die ganze
+Bibliothek bearbeiten.
 
 | Cue | Position (aus der Rekordbox-Phrasenanalyse) |
 |---|---|
@@ -84,11 +85,14 @@ startest, und fragt vor dem Schreiben noch einmal nach.
 | **Last Drop** | Beginn des letzten Drops – nur wenn es mehr als einen gibt |
 | **Outro** | Beginn des Outros |
 
-- **Welche Songs:** standardmäßig nur die Songs in `Tracks/Neu`. Mit *„Hot Cues auch für bestehende
-  Songs setzen“* kommt die ganze Bibliothek dazu.
+- **Welche Songs:** in *Update Tracks* immer nur die Songs in `Tracks/Neu`. Einzeln gestartet kommt mit
+  *„Hot Cues auch für bestehende Songs setzen“* die ganze Bibliothek dazu.
+- **Nur analysierte Songs:** Frisch importierte Songs sind noch nicht analysiert und werden beim ersten
+  Durchlauf übersprungen. Nach dem Analysieren *Update Tracks* einfach erneut ausführen.
 - **Was nie verändert wird:** Songs mit **irgendeiner** Markierung – Hot Cue, Memory Cue oder Loop,
   ob in der Datenbank oder in den Analysedateien.
-- **Last Drop nachrüsten:** Mit *„‚Last Drop‘ bei automatisch gesetzten Cues ergänzen“* bekommen Songs,
+- **Last Drop nachrüsten:** In *Update Tracks* immer aktiv, einzeln über *„‚Last Drop‘ bei automatisch
+  gesetzten Cues ergänzen“*: Songs,
   deren Cues **alle** noch unverändert von CratePrep stammen, den fehlenden Last Drop dazu.
   Vorhandene Cues werden dabei nicht angefasst.
 - **Voraussetzung:** In Rekordbox *Einstellungen ➔ Analyse ➔ Phrase* aktivieren und die Songs analysieren.
@@ -117,9 +121,8 @@ Die App bringt ihr eigenes Python samt aller Pakete mit. Homebrew, ffmpeg oder e
 3. **Update Tracks** klicken.
 4. In Rekordbox `Tracks/Nicht analysiert` öffnen, alles markieren (<kbd>⌘</kbd> <kbd>A</kbd>) ➔
    Rechtsklick ➔ **Titel analysieren**.
-5. Rekordbox schließen und **Nach Genre & BPM sortieren** erneut ausführen, damit Songs mit
-   korrigierten BPM in die richtigen BPM-Listen wandern.
-6. Optional: **Hot Cues automatisch setzen**.
+5. Rekordbox schließen und **Update Tracks** erneut ausführen: Songs mit korrigierten BPM wandern in
+   die richtigen BPM-Listen, und die jetzt analysierten Songs bekommen ihre Hot Cues inkl. Last Drop.
 
 Jede Funktion lässt sich auch einzeln starten.
 
@@ -157,7 +160,7 @@ Jedes Skript erklärt seine Optionen mit `--help`.
 | `fix_export_files.py` | Export-Fehler reparieren |
 | `sort_rekordbox_playlist.py` | nach Genre und BPM sortieren |
 | `check_analysis.py` | nicht analysierte Songs sammeln |
-| `auto_hot_cues.py` | optionale Hot Cues |
+| `auto_hot_cues.py` | automatische Hot Cues (auch Teil von `update_tracks.py`) |
 | `move_sets_to_tracks.py` | Sets verschieben |
 | `copy_cues_from_streams.py` | Cues von Streams übertragen |
 | `replace_streams_in_sets.py` | Streams in Sets ersetzen |

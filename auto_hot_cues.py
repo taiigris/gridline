@@ -1,6 +1,7 @@
 """Setzt automatisch die wichtigsten Hot Cues (Intro, Drop, Break, Last Drop, Outro) – nur auf Wunsch.
 
-OPTIONAL: Dieses Skript ist bewusst NICHT Teil von update_tracks.py. Es läuft nur, wenn du es startest.
+Läuft automatisch als letzter Schritt von update_tracks.py (nur "Neu", mit --last-drop-ergaenzen).
+Einzeln gestartet auch für bestehende Songs nutzbar (--bestehende).
 
 Welche Songs?
     - ohne Option: nur die neuen Songs in "Tracks/Neu"

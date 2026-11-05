@@ -1,10 +1,7 @@
 """Tests für die Cue-Auswahl in auto_hot_cues.py (ohne Rekordbox-Datenbank)."""
-import argparse
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 
-import update_tracks
 
 from auto_hot_cues import (
     HOT_CUE_SLOTS,
@@ -185,16 +182,6 @@ class AnlzCueCountTest(unittest.TestCase):
 
     def test_empty_cue_tags(self):
         self.assertEqual(anlz_cue_count([self.anlz(("PCOB", 0), ("PCO2", 0))]), 0)
-
-
-class NotPartOfUpdateTest(unittest.TestCase):
-    def test_update_tracks_never_sets_hot_cues(self):
-        for dry_run in (False, True):
-            args = argparse.Namespace(quelle=Path("/x"), dry_run=dry_run, neu_leeren=True)
-
-            scripts = [command[0] for _, command in update_tracks.build_steps(args)]
-
-            self.assertNotIn("auto_hot_cues.py", scripts)
 
 
 if __name__ == "__main__":

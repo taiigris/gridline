@@ -34,13 +34,13 @@ struct ScriptAction: Identifiable, Hashable {
 extension ScriptAction {
     static let updateTracks = ScriptAction(
         id: "update", title: "Update Tracks",
-        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach Genre/BPM einsortieren. Songs, die schon in Rekordbox sind, werden erkannt und übersprungen. Zum Schluss werden nicht analysierte Songs in „Tracks/Nicht analysiert“ gesammelt.",
+        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach Genre/BPM einsortieren. Songs, die schon in Rekordbox sind, werden erkannt und übersprungen. Danach werden nicht analysierte Songs in „Tracks/Nicht analysiert“ gesammelt und die analysierten Songs in „Neu“ bekommen Hot Cues inkl. Last Drop.",
         symbol: "arrow.triangle.2.circlepath", script: "update_tracks.py",
         needsSource: true, supportsClearNew: true)
 
-    /// Optional, nie Teil von „Update Tracks“: setzt Hot Cues nur bei Songs ganz ohne Markierungen.
+    /// Läuft auch in „Update Tracks“ (nur „Neu“); setzt Hot Cues nur bei Songs ganz ohne Markierungen.
     static let autoHotCues = ScriptAction(
-        id: "hotcues", title: "Hot Cues automatisch setzen (optional)",
+        id: "hotcues", title: "Hot Cues automatisch setzen",
         summary: "Setzt 3–5 Hot Cues (Intro, Drop, Break, Last Drop, Outro) aus der Rekordbox-Phrasenanalyse – nur für Songs in „Neu“, mit Schalter auch für bestehende. Songs mit vorhandenen Cues, Memory Cues oder Loops bleiben unverändert.",
         symbol: "flag", script: "auto_hot_cues.py", supportsHotCueOptions: true)
 

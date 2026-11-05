@@ -8,6 +8,9 @@ Führt nacheinander aus (Beatport-Stream-Tools sind bewusst nicht dabei):
     4. sort_rekordbox_playlist.py  – nach Genre/BPM einsortieren, neue Songs zusätzlich in "Neu"
     5. check_analysis.py           – neue und einsortierte Songs ohne Rekordbox-Analyse
                                      in "Tracks/Nicht analysiert" sammeln
+    6. auto_hot_cues.py            – Hot Cues (Intro, Drop, Break, Last Drop, Outro) für die Songs in
+                                     "Neu" setzen; Songs mit unveränderten CratePrep-Cues bekommen den
+                                     fehlenden Last Drop. Songs mit eigenen Markierungen bleiben unberührt.
 
 Bricht ab, sobald ein Schritt fehlschlägt. Jeder Schritt legt vorher selbst ein Backup an.
 Rekordbox muss zum Schreiben geschlossen sein.
@@ -40,6 +43,7 @@ def build_steps(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
         ("Dateien reparieren", ["fix_export_files.py", *common]),
         ("Nach Genre und BPM sortieren", ["sort_rekordbox_playlist.py", *sort_options]),
         ("Analyse prüfen", ["check_analysis.py", *common]),
+        ("Hot Cues setzen (inkl. Last Drop)", ["auto_hot_cues.py", *common, "--last-drop-ergaenzen"]),
     ]
 
 
