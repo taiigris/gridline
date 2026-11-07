@@ -92,6 +92,32 @@ def group_by_genre(songs: list) -> dict[str, list]:
     return groups
 
 
+def genres_to_sync(groups: dict[str, list]) -> list[str]:
+    """Hauptgenres, deren Listen abgeglichen werden – sortiert, ohne reservierte Listennamen.
+
+    'Unbekanntes Genre' ist immer dabei: Haben alle Songs daraus inzwischen ein Genre, wird
+    die Liste so trotzdem abgeglichen und die Songs fliegen dort raus.
+    """
+    reserved = {PLAYLIST_NAME.casefold(), NEW_PLAYLIST_NAME.casefold()}
+    names = {genre.casefold(): genre for genre in groups}
+    names.setdefault(UNKNOWN_GENRE.casefold(), UNKNOWN_GENRE)
+    return sorted((g for key, g in names.items() if key not in reserved), key=str.casefold)
+
+
+def find_new_songs(groups: dict[str, list], known_ids: set[str], unknown_ids: set[str]) -> list:
+    """Songs, die in diesem Lauf zum ersten Mal in ein Genre einsortiert werden.
+
+    known_ids: Songs, die schon in einer Genre-Liste (außer 'Unbekanntes Genre') stehen.
+    unknown_ids: Songs, die schon in 'Unbekanntes Genre' stehen. Bekommt so ein Song ein Genre,
+    gilt er als neu; bleibt er ohne Genre, nicht (sonst käme er nach --neu-leeren immer wieder).
+    """
+    new_songs = []
+    for genre, songs in groups.items():
+        seen = known_ids | unknown_ids if genre.casefold() == UNKNOWN_GENRE.casefold() else known_ids
+        new_songs.extend(c for c in songs if c.ID not in seen)
+    return new_songs
+
+
 def group_by_bpm(songs: list) -> dict[str, list]:
     """Gruppiert Songs nach BPM-Bereich (Reihenfolge von BPM_RANGES), ohne zu kleine Bereiche."""
     order = [name for name, _, _ in BPM_RANGES] + [UNKNOWN_BPM]
@@ -304,15 +330,18 @@ def main() -> None:
             print(f"Backup: {backup_database(db)}\n")
 
         all_ids = {c.ID for c in songs}
-        genres = [
-            genre for genre in sorted(groups, key=str.casefold)
-            if genre.casefold() not in (PLAYLIST_NAME.casefold(), NEW_PLAYLIST_NAME.casefold())
-        ]
-        # Vor dem Einsortieren bestimmen: Songs, die noch in keiner Genre-Liste stehen, sind neu
-        already_sorted = sorted_song_ids(db, tracks, genres)
-        new_songs = [c for c in songs if c.ID not in already_sorted]
+        genres = genres_to_sync(groups)
+        known_genres = [g for g in genres if g.casefold() != UNKNOWN_GENRE.casefold()]
+        # Vor dem Einsortieren bestimmen, welche Songs neu in ein Genre kommen
+        new_songs = find_new_songs(
+            groups,
+            known_ids=sorted_song_ids(db, tracks, known_genres),
+            unknown_ids=sorted_song_ids(db, tracks, [UNKNOWN_GENRE]),
+        )
         sync_new_playlist(db, tracks, new_songs, args.neu_leeren, args.dry_run)
-        added = sum(sync_genre(db, tracks, genre, groups[genre], all_ids, args.dry_run) for genre in genres)
+        added = sum(
+            sync_genre(db, tracks, genre, groups.get(genre, []), all_ids, args.dry_run) for genre in genres
+        )
         report_unmanaged(db, tracks, genres)
 
         if args.dry_run:
