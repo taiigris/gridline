@@ -34,7 +34,7 @@ struct ScriptAction: Identifiable, Hashable {
 extension ScriptAction {
     static let updateTracks = ScriptAction(
         id: "update", title: "Update Tracks",
-        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach Genre/BPM einsortieren. Songs, die schon in Rekordbox sind, werden erkannt und übersprungen. Danach werden nicht analysierte Songs in „Tracks/Nicht analysiert“ gesammelt und die analysierten Songs in „Neu“ bekommen Hot Cues inkl. Last Drop.",
+        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach Genre/BPM einsortieren. Songs, die schon in Rekordbox sind, werden erkannt und übersprungen. Vorher wird geprüft, ob alle Songs auf dem XDJ-RX3 laufen (32-Bit-WAVs werden in 24-Bit-AIFF umgewandelt). Danach werden nicht analysierte Songs in „Tracks/Nicht analysiert“ gesammelt und die analysierten Songs in „Neu“ bekommen Hot Cues inkl. Last Drop.",
         symbol: "arrow.triangle.2.circlepath", script: "update_tracks.py",
         needsSource: true, supportsClearNew: true)
 
@@ -43,6 +43,12 @@ extension ScriptAction {
         id: "hotcues", title: "Hot Cues automatisch setzen",
         summary: "Setzt 3–5 Hot Cues (Intro, Drop, Break, Last Drop, Outro) aus der Rekordbox-Phrasenanalyse – nur für Songs in „Neu“, mit Schalter auch für bestehende. Songs mit vorhandenen Cues, Memory Cues oder Loops bleiben unverändert.",
         symbol: "flag", script: "auto_hot_cues.py", supportsHotCueOptions: true)
+
+    /// Läuft auch in „Update Tracks“; einzeln vor dem USB-Export. Im Probelauf wird nur geprüft.
+    static let exportCheck = ScriptAction(
+        id: "export", title: "Export prüfen (XDJ-RX3)",
+        summary: "Vor dem USB-Export prüfen, ob alle Songs in „Tracks“ auf dem XDJ-RX3 laufen. 32-Bit- und Hi-Res-Dateien werden in 24-Bit-AIFF umgewandelt (Cues und Analyse bleiben), fehlende oder kaputte Dateien gemeldet.",
+        symbol: "checkmark.shield", script: "check_export.py")
 
     /// Alle Einzelfunktionen in sinnvoller Reihenfolge.
     static let all: [ScriptAction] = [
@@ -79,5 +85,6 @@ extension ScriptAction {
             id: "streams", title: "Streams in Sets ersetzen",
             summary: "Beatport-Streams in Sets gegen die gekauften Songs tauschen (für den USB-Export).",
             symbol: "arrow.left.arrow.right", script: "replace_streams_in_sets.py"),
+        ScriptAction.exportCheck,
     ]
 }

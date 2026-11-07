@@ -3,6 +3,8 @@
 Wird von convert_flac_to_aiff.py und import_tracks.py benutzt:
     - to_aiff(): schreibt aus einer FLAC die AIFF, übernimmt Tags und Cover und prüft, dass
       das Audio Sample für Sample identisch ist.
+    - to_cdj_aiff(): macht aus Dateien, die CDJs nicht abspielen (z. B. 32-Bit-Float-WAV), eine
+      AIFF mit 24 Bit (für check_export.py).
     - move_to_backup(): verschiebt das Original nach BACKUP_DIR (wird nie gelöscht).
     - read_tags(): liest Titel, Künstler, Genre, BPM usw. für Rekordbox.
 """
@@ -21,6 +23,7 @@ from mutagen.aiff import AIFF
 BACKUP_DIR = Path.home() / "Music" / "FLAC-Originale"
 CONVERTIBLE_SUFFIXES = {".flac"}              # wird zu AIFF (WAV läuft schon auf alten CDJs)
 SUPPORTED_BIT_DEPTHS = {16, 24}               # mehr können alte CDJs nicht
+MAX_LENGTH_DIFFERENCE_S = 1                   # to_cdj_aiff: erlaubte Rundungsdifferenz der Länge
 
 # Vorbis-Kommentar (FLAC) -> ID3-Frame (AIFF)
 VORBIS_TO_ID3 = {
@@ -132,12 +135,15 @@ def pcm_md5(path: Path, bit_depth: int) -> str:
 
 
 def copy_tags(source: Path, target: Path) -> None:
-    """Überträgt Tags (Vorbis-Kommentare) und Cover aus der FLAC als ID3 in die AIFF."""
+    """Überträgt Tags und Cover in die AIFF: Vorbis-Kommentare (FLAC) oder ID3 (WAV, AIFF) unverändert."""
     audio = mutagen.File(source)
     aiff = AIFF(target)
     if aiff.tags is None:
         aiff.add_tags()
-    if audio is not None and audio.tags is not None:
+    if audio is not None and isinstance(audio.tags, id3.ID3):
+        for frame in audio.tags.values():
+            aiff.tags.add(frame)
+    elif audio is not None and audio.tags is not None:
         for key, values in audio.tags.items():
             frame = VORBIS_TO_ID3.get(key.lower())
             if frame is not None and values:
@@ -165,6 +171,37 @@ def to_aiff(source: Path, bit_depth: int) -> Path:
     if pcm_md5(part, bit_depth) != pcm_md5(source, bit_depth):
         part.unlink()
         raise RuntimeError("Audio nach dem Umwandeln nicht identisch")
+    part.rename(target)
+    return target
+
+
+def cdj_target_path(source: Path) -> Path:
+    """<name>.aiff neben der Quelle; ist die Quelle selbst schon AIFF: <name> (CDJ).aiff."""
+    if source.suffix.lower() in {".aif", ".aiff"}:
+        return source.with_name(f"{source.stem} (CDJ).aiff")
+    return source.with_suffix(".aiff")
+
+
+def to_cdj_aiff(source: Path, bit_depth: int, sample_rate: int) -> Path:
+    """Schreibt eine CDJ-taugliche AIFF (z. B. aus 32-Bit-Float-WAV) und gibt den Pfad zurück.
+
+    Anders als to_aiff() ist das nicht bitgenau (Bit-Tiefe bzw. Samplerate ändern sich), daher wird
+    geprüft, dass Format und Länge stimmen. Eine vorhandene Zieldatei wird nie überschrieben.
+    """
+    target = cdj_target_path(source)
+    if target.exists():
+        raise RuntimeError(f"'{target.name}' gibt es schon")
+    part = target.with_name(target.name + ".part")
+    try:
+        run_afconvert("-f", "AIFF", "-d", f"BEI{bit_depth}@{sample_rate}", str(source), str(part))
+        copy_tags(source, part)
+        result, original = read_tags(part), read_tags(source)
+        if (result.bit_depth, result.sample_rate) != (bit_depth, sample_rate) \
+                or abs(result.length_s - original.length_s) > MAX_LENGTH_DIFFERENCE_S:
+            raise RuntimeError("Umgewandelte Datei hat nicht das erwartete Format oder die falsche Länge")
+    except Exception:
+        part.unlink(missing_ok=True)
+        raise
     part.rename(target)
     return target
 

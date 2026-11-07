@@ -5,10 +5,12 @@ Führt nacheinander aus (Beatport-Stream-Tools sind bewusst nicht dabei):
                                      vorhandene erkennen (entfällt ohne --quelle)
     2. convert_flac_to_aiff.py     – FLACs, die schon in Rekordbox sind, in AIFF umwandeln
     3. fix_export_files.py         – getarnte AAC-Dateien (.mp3) und fehlende Dateien reparieren
-    4. sort_rekordbox_playlist.py  – nach Genre/BPM einsortieren, neue Songs zusätzlich in "Neu"
-    5. check_analysis.py           – neue und einsortierte Songs ohne Rekordbox-Analyse
+    4. check_export.py             – prüfen, ob alle Songs in "Tracks" auf dem XDJ-RX3 laufen; 32-Bit-
+                                     bzw. Hi-Res-Dateien in 24-Bit-AIFF umwandeln, Rest melden
+    5. sort_rekordbox_playlist.py  – nach Genre/BPM einsortieren, neue Songs zusätzlich in "Neu"
+    6. check_analysis.py           – neue und einsortierte Songs ohne Rekordbox-Analyse
                                      in "Tracks/Nicht analysiert" sammeln
-    6. auto_hot_cues.py            – Hot Cues (Intro, Drop, Break, Last Drop, Outro) für die Songs in
+    7. auto_hot_cues.py            – Hot Cues (Intro, Drop, Break, Last Drop, Outro) für die Songs in
                                      "Neu" setzen; Songs mit unveränderten CratePrep-Cues bekommen den
                                      fehlenden Last Drop. Songs mit eigenen Markierungen bleiben unberührt.
 
@@ -41,6 +43,7 @@ def build_steps(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
         *import_step,
         ("FLACs in der Bibliothek in AIFF umwandeln", ["convert_flac_to_aiff.py", *common]),
         ("Dateien reparieren", ["fix_export_files.py", *common]),
+        ("Export für den XDJ-RX3 prüfen und beheben", ["check_export.py", *common]),
         ("Nach Genre und BPM sortieren", ["sort_rekordbox_playlist.py", *sort_options]),
         ("Analyse prüfen", ["check_analysis.py", *common]),
         ("Hot Cues setzen (inkl. Last Drop)", ["auto_hot_cues.py", *common, "--last-drop-ergaenzen"]),

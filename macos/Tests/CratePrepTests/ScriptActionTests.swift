@@ -39,6 +39,15 @@ final class ScriptActionTests: XCTestCase {
         })
     }
 
+    func testExportCheckIsLastFunctionAndOnlyPassesDryRun() {
+        let action = ScriptAction.exportCheck
+
+        XCTAssertEqual(ScriptAction.all.last, action)
+        XCTAssertEqual(action.arguments(source: source, dryRun: true, clearNew: true, includeExisting: true,
+                                        addLastDrop: true), ["--dry-run"])
+        XCTAssertTrue(action.canRun(source: nil))
+    }
+
     func testSourceActionsNeedAFolder() {
         let sourceActions = ([ScriptAction.updateTracks] + ScriptAction.all).filter(\.needsSource)
 

@@ -27,5 +27,16 @@ class BuildStepsHotCueTests(unittest.TestCase):
         self.assertEqual(command, ["auto_hot_cues.py", "--dry-run", "--last-drop-ergaenzen"])
 
 
+class BuildStepsExportCheckTests(unittest.TestCase):
+    def test_export_check_runs_after_repair_and_before_sorting(self):
+        scripts = [command[0] for _, command in build_steps(make_args())]
+        self.assertLess(scripts.index("fix_export_files.py"), scripts.index("check_export.py"))
+        self.assertLess(scripts.index("check_export.py"), scripts.index("sort_rekordbox_playlist.py"))
+
+    def test_dry_run_is_passed_to_export_check(self):
+        commands = [command for _, command in build_steps(make_args(dry_run=True))]
+        self.assertIn(["check_export.py", "--dry-run"], commands)
+
+
 if __name__ == "__main__":
     unittest.main()

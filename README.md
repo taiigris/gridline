@@ -31,7 +31,7 @@ Beatgrid und Cues. CratePrep erledigt den Weg dahin:
 
 | | Funktion | Was passiert |
 |---|---|---|
-| 🔄 | **Update Tracks** | Alles in einem Durchgang: importieren, umwandeln, reparieren, sortieren, Analyse prüfen, Hot Cues setzen |
+| 🔄 | **Update Tracks** | Alles in einem Durchgang: importieren, umwandeln, reparieren, Export prüfen, sortieren, Analyse prüfen, Hot Cues setzen |
 | ⬇️ | **Songs importieren** | Neue Songs aus dem Quellordner in `Tracks/All` aufnehmen – Titel, Künstler, Genre, BPM und Label aus den Tags. Vorhandene Songs werden erkannt |
 | 🌊 | **FLAC ➔ AIFF** | Verlustfrei umwandeln, Cues und Loops bleiben erhalten. Originale ➔ `~/Music/FLAC-Originale` |
 | 🔧 | **Export-Fehler reparieren** | Getarnte AAC-Dateien (`.mp3`) und fehlende Dateien in Sets reparieren |
@@ -41,6 +41,7 @@ Beatgrid und Cues. CratePrep erledigt den Weg dahin:
 | 📁 | **Sets nach `Tracks/Sets`** | Set-Wiedergabelisten an einem Ort sammeln |
 | 🔖 | **Cues von Streams übernehmen** | Hot Cues, Memory Cues und Loops von Beatport-Streams auf gekaufte Songs übertragen |
 | ⇄ | **Streams in Sets ersetzen** | Beatport-Streams in Sets gegen die gekauften Dateien tauschen (für den USB-Export) |
+| 🛡️ | **Export prüfen (XDJ-RX3)** | Prüft vor dem USB-Export, ob alle Songs in `Tracks` auf dem XDJ-RX3 laufen. 32-Bit- und Hi-Res-Dateien ➔ 24-Bit-AIFF, fehlende oder kaputte Dateien werden gemeldet – läuft auch in *Update Tracks* |
 
 Ergebnis in Rekordbox:
 
@@ -101,6 +102,20 @@ Bibliothek bearbeiten.
 > Die Qualität hängt von der Phrasenerkennung in Rekordbox ab. Am besten zuerst einen Probelauf machen
 > und mit den Songs in `Neu` testen.
 
+## Export prüfen (XDJ-RX3)
+
+Rekordbox exportiert auch Dateien, die der XDJ-RX3 nicht abspielen kann – auf dem Gerät gibt es dann nur eine
+Fehlermeldung. Typisch sind **WAVs mit 32 Bit (Float)**: Der RX3 kann WAV/AIFF nur mit 16 oder 24 Bit und
+44,1 bzw. 48 kHz.
+
+| Problem | Was passiert |
+|---|---|
+| 32 Bit oder andere Samplerate (WAV, AIFF, FLAC) | Umwandlung in AIFF mit 24 Bit (Samplerate bleibt, sonst 48 kHz). Der Rekordbox-Eintrag zeigt danach auf die AIFF – Cues, Analyse und Wiedergabelisten bleiben. Das Original landet in `~/Music/FLAC-Originale` |
+| Datei fehlt, nicht lesbar, größer als 4 GB (FAT32) | wird mit `[!]` gemeldet, lässt sich nicht automatisch beheben |
+
+Läuft als Schritt von **Update Tracks** und einzeln über **Export prüfen (XDJ-RX3)** – im *Probelauf* wird nur
+geprüft. Danach in Rekordbox wie gewohnt auf den Stick exportieren.
+
 ## Installation
 
 1. `CratePrep.app` in den Programme-Ordner ziehen und öffnen.
@@ -146,6 +161,7 @@ python -m venv venv && venv/bin/pip install -r requirements.txt
 venv/bin/python update_tracks.py --quelle ~/Downloads/Beatport --dry-run
 venv/bin/python update_tracks.py --quelle ~/Downloads/Beatport
 venv/bin/python check_analysis.py
+venv/bin/python check_export.py --dry-run               # nur prüfen
 venv/bin/python auto_hot_cues.py --dry-run                 # nur "Neu"
 venv/bin/python auto_hot_cues.py --bestehende --dry-run    # ganze Bibliothek
 ```
@@ -160,6 +176,7 @@ Jedes Skript erklärt seine Optionen mit `--help`.
 | `fix_export_files.py` | Export-Fehler reparieren |
 | `sort_rekordbox_playlist.py` | nach Genre und BPM sortieren |
 | `check_analysis.py` | nicht analysierte Songs sammeln |
+| `check_export.py` | Export-Tauglichkeit für den XDJ-RX3 prüfen und beheben |
 | `auto_hot_cues.py` | automatische Hot Cues (auch Teil von `update_tracks.py`) |
 | `move_sets_to_tracks.py` | Sets verschieben |
 | `copy_cues_from_streams.py` | Cues von Streams übertragen |
