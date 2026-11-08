@@ -10,6 +10,8 @@ Für jede Audiodatei im Quellordner (inkl. Unterordnern):
 Songs, die schon in Rekordbox sind, werden erkannt und nicht angefasst:
     - gleicher Pfad (auch die schon umgewandelte .aiff einer FLAC), oder
     - gleicher Dateiname ohne Endung an anderer Stelle ("Song.flac" ist da als "Song.aiff").
+Ausnahme: Ist der Song am selben Pfad schon in der Rekordbox-Sammlung, aber nicht in "Tracks/All"
+(z. B. direkt in Rekordbox gezogen), wird er nur an "Tracks/All" angehängt.
 Liegt neben einer schon importierten .aiff noch die FLAC (z. B. nach einem Abbruch), wandert
 die FLAC nach BACKUP_DIR.
 
@@ -26,7 +28,7 @@ import argparse
 import sys
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pyrekordbox import MasterDatabase
@@ -40,7 +42,8 @@ AUDIO_SUFFIXES = CONVERTIBLE_SUFFIXES | {".wav", ".aiff", ".aif", ".mp3", ".m4a"
 NO_COLOR = "0"
 
 # Ergebnis pro Datei
-ADDED, KNOWN_PATH, KNOWN_NAME, FAILED = "neu", "schon da", "schon da (anderer Ordner)", "Fehler"
+ADDED, LINKED, KNOWN_PATH, KNOWN_NAME, FAILED = (
+    "neu", "aus der Sammlung in All", "schon da", "schon da (anderer Ordner)", "Fehler")
 
 
 # ==========================================
@@ -72,15 +75,24 @@ def stem_key(path: Path | str) -> str:
 
 @dataclass
 class Library:
-    """Was schon in Rekordbox ist: Pfade und Dateinamen ohne Endung (siehe path_key/stem_key)."""
+    """Was schon in Rekordbox ist: Pfade und Dateinamen ohne Endung (siehe path_key/stem_key).
+
+    ids: Pfad -> Rekordbox-ID, listed: Pfade, die schon in 'All' stehen.
+    """
     paths: set[str]
     stems: set[str]
+    ids: dict[str, str] = field(default_factory=dict)
+    listed: set[str] = field(default_factory=set)
 
     @classmethod
-    def from_db(cls, db: MasterDatabase) -> "Library":
-        contents = db.get_content().all()
-        return cls(paths={path_key(c.FolderPath) for c in contents if c.FolderPath},
-                   stems={stem_key(c.FileNameL) for c in contents if c.FileNameL})
+    def from_db(cls, db: MasterDatabase, playlist) -> "Library":
+        contents = [c for c in db.get_content().all() if c.FolderPath]
+        ids = {path_key(c.FolderPath): str(c.ID) for c in contents}
+        songs = db.get_playlist_songs(PlaylistID=playlist.ID).all() if playlist is not None else []
+        return cls(paths=set(ids),
+                   stems={stem_key(c.FileNameL) for c in contents if c.FileNameL},
+                   ids=ids,
+                   listed={path_key(s.Content.FolderPath) for s in songs if s.Content and s.Content.FolderPath})
 
     def status(self, path: Path) -> str | None:
         """KNOWN_PATH / KNOWN_NAME, wenn der Song schon in Rekordbox ist, sonst None."""
@@ -96,9 +108,23 @@ class Library:
         return (target != path and target.is_file() and path_key(target) in self.paths
                 and path_key(path) not in self.paths)
 
+    def unlisted_content_id(self, path: Path) -> str | None:
+        """Rekordbox-ID, wenn der Song am selben Pfad in der Sammlung ist, aber nicht in 'All'.
+
+        Passiert, wenn ein Song direkt in Rekordbox gezogen wurde statt über diesen Import.
+        """
+        for key in (path_key(target_path(path)), path_key(path)):
+            if key in self.ids:
+                return None if key in self.listed else self.ids[key]
+        return None
+
+    def mark_listed(self, path: Path) -> None:
+        self.listed.add(path_key(path))
+
     def add(self, path: Path) -> None:
         self.paths.add(path_key(path))
         self.stems.add(stem_key(path))
+        self.listed.add(path_key(path))
 
 
 # ==========================================
@@ -165,8 +191,29 @@ def handle_known(path: Path, status: str, library: Library, dry_run: bool) -> st
     return status
 
 
+def link_to_playlist(db: MasterDatabase, playlist, path: Path, content_id: str, library: Library,
+                     dry_run: bool) -> str:
+    """Song ist schon in der Rekordbox-Sammlung, fehlt aber in 'All': nur an 'All' anhängen."""
+    print(f"[{'~' if dry_run else '✓'}] {path.name}: schon in der Sammlung, fehlte in {PLAYLIST_NAME} "
+          f"➔ {PLAYLIST_NAME}", flush=True)
+    if dry_run:
+        return LINKED
+    try:
+        db.add_to_playlist(playlist, db.get_content(ID=content_id))
+        db.commit()
+    except Exception as error:
+        db.rollback()
+        print(f"    Fehler: {error} – übersprungen.")
+        return FAILED
+    library.mark_listed(path)
+    return LINKED
+
+
 def import_file(db: MasterDatabase, playlist, path: Path, library: Library, dry_run: bool) -> str:
     """Wandelt bei Bedarf um, legt den Song an und hängt ihn an 'All'. Gibt das Ergebnis zurück."""
+    content_id = library.unlisted_content_id(path)
+    if content_id is not None:
+        return link_to_playlist(db, playlist, path, content_id, library, dry_run)
     status = library.status(path)
     if status is not None:
         return handle_known(path, status, library, dry_run)
@@ -195,6 +242,9 @@ def import_file(db: MasterDatabase, playlist, path: Path, library: Library, dry_
 def print_summary(results: Counter, dry_run: bool) -> None:
     verb = "würden aufgenommen" if dry_run else "aufgenommen"
     print(f"\n{results[ADDED]} neue Songs {verb} in '{FOLDER_NAME}/{PLAYLIST_NAME}'.")
+    if results[LINKED]:
+        print(f"{results[LINKED]} Songs waren schon in der Rekordbox-Sammlung, fehlten aber in "
+              f"'{PLAYLIST_NAME}' – {verb}.")
     known = results[KNOWN_PATH] + results[KNOWN_NAME]
     if known:
         print(f"{known} Songs sind schon in Rekordbox und wurden nicht angefasst "
@@ -225,11 +275,12 @@ def main() -> None:
 
     db = MasterDatabase()
     try:
-        library = Library.from_db(db)
-        new_files = [path for path in files if library.status(path) is None]
-        if not args.dry_run and new_files:
+        library = Library.from_db(db, ensure_all_playlist(db, dry_run=True))   # nur suchen
+        todo = [path for path in files
+                if library.status(path) is None or library.unlisted_content_id(path) is not None]
+        if not args.dry_run and todo:
             print(f"Backup: {backup_database(db)}\n")
-        playlist = ensure_all_playlist(db, args.dry_run or not new_files)
+        playlist = ensure_all_playlist(db, args.dry_run or not todo)
         results = Counter(import_file(db, playlist, path, library, args.dry_run) for path in files)
         print_summary(results, args.dry_run)
         if args.dry_run:

@@ -76,5 +76,42 @@ class LibraryTest(unittest.TestCase):
             self.assertFalse(flac_in_db.is_leftover_original(folder / "Song.flac"))
 
 
+class UnlistedTest(unittest.TestCase):
+    """Songs, die schon in der Rekordbox-Sammlung sind (z. B. direkt hineingezogen), aber nicht in 'All'."""
+
+    def setUp(self):
+        self.library = Library(
+            paths={"/music/In All.wav", "/music/Only Collection.wav", "/music/Song.aiff"},
+            stems={"in all", "only collection", "song"},
+            ids={"/music/In All.wav": "1", "/music/Only Collection.wav": "2", "/music/Song.aiff": "3"},
+            listed={"/music/In All.wav"},
+        )
+
+    def test_song_in_collection_but_not_in_all_returns_its_content_id(self):
+        self.assertEqual(self.library.unlisted_content_id(Path("/music/Only Collection.wav")), "2")
+
+    def test_song_already_in_all_is_not_unlisted(self):
+        self.assertIsNone(self.library.unlisted_content_id(Path("/music/In All.wav")))
+
+    def test_flac_whose_aiff_is_only_in_collection_points_to_the_aiff(self):
+        self.assertEqual(self.library.unlisted_content_id(Path("/music/Song.flac")), "3")
+
+    def test_unknown_song_is_not_unlisted(self):
+        self.assertIsNone(self.library.unlisted_content_id(Path("/Downloads/New.wav")))
+
+    def test_same_name_in_other_folder_is_not_unlisted(self):
+        self.assertIsNone(self.library.unlisted_content_id(Path("/Downloads/Only Collection.wav")))
+
+    def test_unicode_form_does_not_matter(self):
+        library = Library(paths={"/music/FÄT.wav"}, stems={"fät"}, ids={"/music/FÄT.wav": "9"})
+
+        self.assertEqual(library.unlisted_content_id(Path(unicodedata.normalize("NFD", "/music/FÄT.wav"))), "9")
+
+    def test_song_is_listed_after_linking(self):
+        self.library.mark_listed(Path("/music/Only Collection.wav"))
+
+        self.assertIsNone(self.library.unlisted_content_id(Path("/music/Only Collection.wav")))
+
+
 if __name__ == "__main__":
     unittest.main()
