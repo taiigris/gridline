@@ -10,6 +10,16 @@ struct ContentView: View {
     /// Bewusst nicht gespeichert: nach jedem Start wieder aus.
     @State private var hotCuesForExistingSongs = false
     @State private var hotCuesAddLastDrop = false
+    /// Offene Songauswahl für „Hot-Cue-Loops ➔ Memory-Loops“.
+    @State private var loopSelection: LoopSelection?
+    @State private var isLoadingSongs = false
+
+    private struct LoopSelection: Identifiable {
+        let id = UUID()
+        let action: ScriptAction
+        let songs: [HotCueLoopSong]
+        let dryRun: Bool
+    }
 
     private var sourceFolder: URL? {
         sourceFolderPath.isEmpty ? nil : URL(fileURLWithPath: sourceFolderPath)
@@ -32,6 +42,12 @@ struct ContentView: View {
                 .frame(minWidth: 420)
         }
         .frame(minHeight: 600)
+        .sheet(item: $loopSelection) { selection in
+            HotCueLoopPicker(songs: selection.songs, initiallySkipped: SkippedSongsStore().load(),
+                             dryRun: selection.dryRun,
+                             onConfirm: { skipped in startLoopConversion(selection, skipped: skipped) },
+                             onCancel: { loopSelection = nil })
+        }
         .toolbar {
             ToolbarItem {
                 Button("Einstellungen", systemImage: "slider.horizontal.3", action: openSettings)
@@ -118,13 +134,44 @@ struct ContentView: View {
     // MARK: - Aktionen
 
     private func canRun(_ action: ScriptAction) -> Bool {
-        !runner.isRunning && action.canRun(source: sourceFolder) && (dryRun || !rekordbox.isRunning)
+        !runner.isRunning && !isLoadingSongs && action.canRun(source: sourceFolder) && (dryRun || !rekordbox.isRunning)
     }
 
     private func run(_ action: ScriptAction) {
+        if action.supportsSongSelection {
+            chooseSongs(for: action)
+            return
+        }
         if action.supportsHotCueOptions && !dryRun && !confirmHotCues() { return }
         runner.run(action, source: sourceFolder, dryRun: dryRun, clearNew: clearNew,
                    includeExisting: hotCuesForExistingSongs, addLastDrop: hotCuesAddLastDrop)
+    }
+
+    /// Lädt die betroffenen Songs und zeigt die Auswahl; ohne betroffene Songs läuft das Skript direkt.
+    private func chooseSongs(for action: ScriptAction) {
+        let isDryRun = dryRun
+        isLoadingSongs = true
+        Task {
+            defer { isLoadingSongs = false }
+            do {
+                let songs = try await HotCueLoopSongList.load()
+                if songs.isEmpty {
+                    runner.run(action, source: sourceFolder, dryRun: isDryRun, clearNew: false)
+                } else {
+                    loopSelection = LoopSelection(action: action, songs: songs, dryRun: isDryRun)
+                }
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+        }
+    }
+
+    private func startLoopConversion(_ selection: LoopSelection, skipped: Set<String>) {
+        let store = SkippedSongsStore()
+        store.save(SkippedSongsStore.merged(previous: store.load(), listed: selection.songs, skipped: skipped))
+        loopSelection = nil
+        runner.run(selection.action, source: sourceFolder, dryRun: selection.dryRun, clearNew: false,
+                   skippedSongs: skipped.sorted())
     }
 
     /// Bewusste Entscheidung vor dem Schreiben von Hot Cues.

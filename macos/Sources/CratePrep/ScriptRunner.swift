@@ -20,7 +20,7 @@ final class ScriptRunner {
     var isRunning: Bool { runningAction != nil }
 
     func run(_ action: ScriptAction, source: URL?, dryRun: Bool, clearNew: Bool,
-             includeExisting: Bool = false, addLastDrop: Bool = false) {
+             includeExisting: Bool = false, addLastDrop: Bool = false, skippedSongs: [String] = []) {
         guard !isRunning else { return }
         if let problem = AppPaths.missingComponents() {
             finish(action, result: .failure(problem))
@@ -43,7 +43,8 @@ final class ScriptRunner {
         }
 
         let arguments = action.arguments(source: source, dryRun: dryRun, clearNew: clearNew,
-                                         includeExisting: includeExisting, addLastDrop: addLastDrop)
+                                         includeExisting: includeExisting, addLastDrop: addLastDrop,
+                                         skippedSongs: skippedSongs)
         log += "\n▶︎ \(action.title)\(dryRun ? " (Probelauf)" : "")\n"
         log += "$ \(action.script) \(arguments.joined(separator: " "))\n\n"
         runningAction = action
@@ -79,7 +80,8 @@ final class ScriptRunner {
 
     // MARK: - Intern
 
-    private func makeProcess(script: String, arguments: [String]) -> Process {
+    /// Python-Prozess für ein Skript der App, ohne Ein-/Ausgabe.
+    nonisolated static func pythonProcess(script: String, arguments: [String]) -> Process {
         let process = Process()
         process.executableURL = AppPaths.python
         process.arguments = ["-u", AppPaths.scripts.appending(path: script).path] + arguments
@@ -89,7 +91,11 @@ final class ScriptRunner {
         environment["PYTHONDONTWRITEBYTECODE"] = "1"                 // App-Signatur nicht verändern
         environment["PYTHONIOENCODING"] = "utf-8"
         process.environment = environment
+        return process
+    }
 
+    private func makeProcess(script: String, arguments: [String]) -> Process {
+        let process = Self.pythonProcess(script: script, arguments: arguments)
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

@@ -39,6 +39,33 @@ final class ScriptActionTests: XCTestCase {
         })
     }
 
+    func testHotCueLoopsFollowsAutoHotCuesAndOnlyPassesDryRun() {
+        let action = ScriptAction.hotCueLoops
+        let index = ScriptAction.all.firstIndex(of: action)
+
+        XCTAssertEqual(index, ScriptAction.all.firstIndex(of: ScriptAction.autoHotCues).map { $0 + 1 })
+        XCTAssertEqual(action.arguments(source: source, dryRun: true, clearNew: true, includeExisting: true,
+                                        addLastDrop: true), ["--dry-run"])
+        XCTAssertEqual(action.arguments(source: source, dryRun: false, clearNew: true), [])
+        XCTAssertTrue(action.canRun(source: nil))
+    }
+
+    func testHotCueLoopsPassesSkippedSongs() {
+        let args = ScriptAction.hotCueLoops.arguments(source: nil, dryRun: true, clearNew: false,
+                                                      skippedSongs: ["12", "34"])
+
+        XCTAssertEqual(args, ["--dry-run", "--auslassen", "12", "34"])
+    }
+
+    func testOnlyHotCueLoopsSupportsSongSelection() {
+        let actions = [ScriptAction.updateTracks] + ScriptAction.all
+
+        XCTAssertEqual(actions.filter(\.supportsSongSelection), [ScriptAction.hotCueLoops])
+        XCTAssertTrue(actions.filter { $0 != ScriptAction.hotCueLoops }.allSatisfy {
+            !$0.arguments(source: nil, dryRun: false, clearNew: false, skippedSongs: ["12"]).contains("--auslassen")
+        })
+    }
+
     func testExportCheckIsLastFunctionAndOnlyPassesDryRun() {
         let action = ScriptAction.exportCheck
 

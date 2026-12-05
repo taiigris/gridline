@@ -13,16 +13,20 @@ struct ScriptAction: Identifiable, Hashable {
     var supportsClearNew = false
     /// Versteht die Hot-Cue-Optionen --bestehende und --last-drop-ergaenzen.
     var supportsHotCueOptions = false
+    /// Versteht --auslassen (Songs, die unverändert bleiben sollen) und --liste.
+    var supportsSongSelection = false
 
     /// Kommandozeilen-Argumente für das Skript (ohne Python und Skriptpfad).
     func arguments(source: URL?, dryRun: Bool, clearNew: Bool,
-                   includeExisting: Bool = false, addLastDrop: Bool = false) -> [String] {
+                   includeExisting: Bool = false, addLastDrop: Bool = false,
+                   skippedSongs: [String] = []) -> [String] {
         var args: [String] = []
         if needsSource, let source { args += ["--quelle", source.path] }
         if dryRun { args.append("--dry-run") }
         if clearNew && supportsClearNew { args.append("--neu-leeren") }
         if includeExisting && supportsHotCueOptions { args.append("--bestehende") }
         if addLastDrop && supportsHotCueOptions { args.append("--last-drop-ergaenzen") }
+        if !skippedSongs.isEmpty && supportsSongSelection { args += ["--auslassen"] + skippedSongs }
         return args
     }
 
@@ -43,6 +47,12 @@ extension ScriptAction {
         id: "hotcues", title: "Hot Cues automatisch setzen",
         summary: "Setzt 3–5 Hot Cues (Intro, Drop, Break, Last Drop, Outro) aus der Rekordbox-Phrasenanalyse – nur für Songs in „Neu“, mit Schalter auch für bestehende. Songs mit vorhandenen Cues, Memory Cues oder Loops bleiben unverändert.",
         symbol: "flag", script: "auto_hot_cues.py", supportsHotCueOptions: true)
+
+    /// Ändert vorhandene Cues der ganzen Sammlung – daher mit Rückfrage vor dem Schreiben.
+    static let hotCueLoops = ScriptAction(
+        id: "hotcueloops", title: "Hot-Cue-Loops ➔ Memory-Loops (CDJ)",
+        summary: "Loops auf Hot Cues werden zu Memory-Loops mit „Active Loop“ – so läuft der CDJ beim Abspielen von selbst in den Loop. Ein aktiver Loop pro Song (Rekordbox erlaubt nur einen), Hot Cues ohne Loop bleiben. Vorher wählst du Songs aus, die unverändert bleiben sollen.",
+        symbol: "repeat", script: "hot_cue_loops_to_memory.py", supportsSongSelection: true)
 
     /// Läuft auch in „Update Tracks“; einzeln vor dem USB-Export. Im Probelauf wird nur geprüft.
     static let exportCheck = ScriptAction(
@@ -73,6 +83,7 @@ extension ScriptAction {
             summary: "Neue und schon einsortierte Songs ohne Rekordbox-Analyse in „Tracks/Nicht analysiert“ sammeln – dort in Rekordbox alle markieren und analysieren.",
             symbol: "waveform.badge.magnifyingglass", script: "check_analysis.py"),
         ScriptAction.autoHotCues,
+        ScriptAction.hotCueLoops,
         ScriptAction(
             id: "sets", title: "Sets nach „Tracks/Sets“",
             summary: "Set-Wiedergabelisten aus den Einstellungen in den Ordner „Tracks/Sets“ verschieben.",

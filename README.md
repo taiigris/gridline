@@ -38,6 +38,7 @@ Beatgrid und Cues. CratePrep erledigt den Weg dahin:
 | 🎵 | **Nach Genre & BPM sortieren** | Genre-Ordner mit BPM-Listen, neue Songs zusätzlich in `Neu` |
 | 🔍 | **Analyse prüfen** | Neue *und* bereits einsortierte Songs ohne Rekordbox-Analyse in `Tracks/Nicht analysiert` sammeln |
 | 🚩 | **Hot Cues automatisch setzen** | Intro, Drop, Break, Last Drop und Outro aus der Phrasenanalyse – läuft auch in *Update Tracks* |
+| 🔁 | **Hot-Cue-Loops ➔ Memory-Loops** | Loops auf Hot Cues werden zu Memory-Loops mit *Active Loop* – der CDJ läuft beim Abspielen von selbst in den Loop |
 | 📁 | **Sets nach `Tracks/Sets`** | Set-Wiedergabelisten an einem Ort sammeln |
 | 🔖 | **Cues von Streams übernehmen** | Hot Cues, Memory Cues und Loops von Beatport-Streams auf gekaufte Songs übertragen |
 | ⇄ | **Streams in Sets ersetzen** | Beatport-Streams in Sets gegen die gekauften Dateien tauschen (für den USB-Export) |
@@ -102,6 +103,22 @@ Bibliothek bearbeiten.
 > Die Qualität hängt von der Phrasenerkennung in Rekordbox ab. Am besten zuerst einen Probelauf machen
 > und mit den Songs in `Neu` testen.
 
+## Hot-Cue-Loops ➔ Memory-Loops
+
+Auf CDJs und XDJs startet ein Loop beim Durchspielen nur dann von selbst, wenn er ein **Memory-Loop mit
+„Active Loop“** ist. Liegt der Loop auf einem Hot Cue, läuft der Song einfach weiter – auch wenn der Hot Cue
+in Rekordbox als „Active Loop“ markiert ist.
+
+- **Was passiert:** Jeder Hot Cue mit Loop wird zu einem Memory-Loop – gleiche Position, Länge, Name und
+  Farbe. Der Hot-Cue-Slot wird frei. Hot Cues ohne Loop und vorhandene Memory Cues bleiben unverändert.
+- **Ein Active Loop pro Song** (mehr erlaubt Rekordbox nicht): ein schon aktiver Memory-Loop bleibt aktiv,
+  sonst der Loop, den du in Rekordbox als „Active Loop“ markiert hattest, sonst der früheste.
+- **Keine Doppelten:** Gibt es denselben Loop schon als Memory-Loop, entfällt nur der Hot Cue.
+- **Songs ausnehmen:** Beim Klick zeigt die App alle betroffenen Songs mit ihren Loops. Ohne Häkchen bleibt ein
+  Song komplett unverändert. Die Auswahl wird gemerkt und ist beim nächsten Mal schon abgewählt.
+  Auf der Kommandozeile: `--auslassen SONG_ID …`.
+- Betrifft sonst die ganze Sammlung. Vorher wird ein Backup angelegt. Mehrfach ausführen ist ungefährlich.
+
 ## Export prüfen (XDJ-RX3)
 
 Rekordbox exportiert auch Dateien, die der XDJ-RX3 nicht abspielen kann – auf dem Gerät gibt es dann nur eine
@@ -164,6 +181,7 @@ venv/bin/python check_analysis.py
 venv/bin/python check_export.py --dry-run               # nur prüfen
 venv/bin/python auto_hot_cues.py --dry-run                 # nur "Neu"
 venv/bin/python auto_hot_cues.py --bestehende --dry-run    # ganze Bibliothek
+venv/bin/python hot_cue_loops_to_memory.py --dry-run       # Hot-Cue-Loops ➔ Memory-Loops
 ```
 
 Jedes Skript erklärt seine Optionen mit `--help`.
@@ -178,6 +196,7 @@ Jedes Skript erklärt seine Optionen mit `--help`.
 | `check_analysis.py` | nicht analysierte Songs sammeln |
 | `check_export.py` | Export-Tauglichkeit für den XDJ-RX3 prüfen und beheben |
 | `auto_hot_cues.py` | automatische Hot Cues (auch Teil von `update_tracks.py`) |
+| `hot_cue_loops_to_memory.py` | Hot-Cue-Loops in Memory-Loops mit Active Loop umwandeln |
 | `move_sets_to_tracks.py` | Sets verschieben |
 | `copy_cues_from_streams.py` | Cues von Streams übertragen |
 | `replace_streams_in_sets.py` | Streams in Sets ersetzen |
