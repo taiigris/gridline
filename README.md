@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="CratePrep-Logo" width="128" height="128">
+  <img src="docs/images/logo.png" alt="Gridline-Logo" width="128" height="128">
 </p>
 
-<h1 align="center">CratePrep</h1>
+<h1 align="center">Gridline</h1>
 
 <p align="center">
   <strong>Macht neue Tracks CDJ-fertig – mit einem Klick.</strong><br>
@@ -18,16 +18,16 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/screenshot.png" alt="CratePrep – Hauptfenster" width="820">
+  <img src="docs/images/screenshot.png" alt="Gridline – Hauptfenster" width="820">
 </p>
 
 ---
 
-## Was CratePrep macht
+## Was Gridline macht
 
 Neue Songs aus Beatport, Bandcamp oder SoundCloud landen meist als FLAC in einem Download-Ordner.
 CDJs spielen kein FLAC, Rekordbox will die Songs sortiert haben und für jeden Song braucht es
-Beatgrid und Cues. CratePrep erledigt den Weg dahin:
+Beatgrid und Cues. Gridline erledigt den Weg dahin:
 
 | | Funktion | Was passiert |
 |---|---|---|
@@ -62,7 +62,7 @@ Tracks/
 
 ## Sicherheit zuerst
 
-CratePrep schreibt direkt in die Rekordbox-Bibliothek. Deshalb gilt:
+Gridline schreibt direkt in die Rekordbox-Bibliothek. Deshalb gilt:
 
 - **Backup vor jeder Änderung** – `master.db` wird mit Zeitstempel gesichert
   (`~/Library/Pioneer/rekordbox/master.backup-sort-*.db`).
@@ -95,7 +95,7 @@ Bibliothek bearbeiten.
   ob in der Datenbank oder in den Analysedateien.
 - **Last Drop nachrüsten:** In *Update Tracks* immer aktiv, einzeln über *„‚Last Drop‘ bei automatisch
   gesetzten Cues ergänzen“*: Songs,
-  deren Cues **alle** noch unverändert von CratePrep stammen, den fehlenden Last Drop dazu.
+  deren Cues **alle** noch unverändert von Gridline stammen, den fehlenden Last Drop dazu.
   Vorhandene Cues werden dabei nicht angefasst.
 - **Voraussetzung:** In Rekordbox *Einstellungen ➔ Analyse ➔ Phrase* aktivieren und die Songs analysieren.
 
@@ -135,12 +135,16 @@ geprüft. Danach in Rekordbox wie gewohnt auf den Stick exportieren.
 
 ## Installation
 
-1. `CratePrep.app` in den Programme-Ordner ziehen und öffnen.
+1. `Gridline.app` in den Programme-Ordner ziehen und öffnen.
 2. Beim ersten Start meldet macOS ggf. „nicht verifizierter Entwickler“: Rechtsklick auf die App ➔
    **Öffnen** – oder im Terminal:
    ```sh
-   xattr -dr com.apple.quarantine "/Applications/CratePrep.app"
+   xattr -dr com.apple.quarantine "/Applications/Gridline.app"
    ```
+
+**Umstieg von CratePrep:** Gridline hieß früher CratePrep. Beim ersten Start übernimmt Gridline deine
+Einstellungen aus `~/Library/Application Support/CratePrep`, den Quellordner und die abgewählten Songs
+der Hot-Cue-Loops. Es wird nur kopiert – `CratePrep.app` kann danach gelöscht werden.
 
 Die App bringt ihr eigenes Python samt aller Pakete mit. Homebrew, ffmpeg oder ein venv sind nicht nötig.
 
@@ -161,7 +165,7 @@ Jede Funktion lässt sich auch einzeln starten.
 ### Einstellungen
 
 **Einstellungen** in der Werkzeugleiste öffnet
-`~/Library/Application Support/CratePrep/genre_config.py`. Dort stehen:
+`~/Library/Application Support/Gridline/genre_config.py`. Dort stehen:
 
 - Genre-Gruppen (welche Rekordbox-Genres zu welchem Hauptgenre gehören)
 - BPM-Bereiche und Mindestgrößen für BPM-Listen
@@ -207,7 +211,7 @@ Jedes Skript erklärt seine Optionen mit `--help`.
 ## Entwicklung
 
 ```sh
-./macos/build_app.sh                               # ➔ macos/build/CratePrep.app
+./macos/build_app.sh                               # ➔ macos/build/Gridline.app
 swift test --package-path macos                    # Tests der App
 venv/bin/python -m unittest discover -s tests -t . # Tests der Skripte
 ```
@@ -224,8 +228,8 @@ und signiert die App ad hoc.
 └── macos/
     ├── Sources/         SwiftUI-App (startet die Skripte, zeigt das Protokoll)
     ├── Tests/           Swift-Tests
-    ├── Resources/       App-Icon
-    └── build_app.sh     baut CratePrep.app
+    ├── Resources/       App-Icon (AppIcon-1024.png ➔ make_icns.sh ➔ AppIcon.icns)
+    └── build_app.sh     baut Gridline.app
 ```
 
 Die Rekordbox-Datenbank wird über [pyrekordbox](https://github.com/dylanljones/pyrekordbox) gelesen und
@@ -233,6 +237,6 @@ geschrieben, die Tags über [mutagen](https://github.com/quodlibet/mutagen).
 
 ## Hinweis
 
-CratePrep ist ein privates Projekt und steht in keiner Verbindung zu AlphaTheta oder Pioneer DJ.
+Gridline ist ein privates Projekt und steht in keiner Verbindung zu AlphaTheta oder Pioneer DJ.
 „rekordbox“ ist eine Marke der AlphaTheta Corporation. Benutzung auf eigene Gefahr – Backups werden
 automatisch angelegt, ein eigenes Backup deiner Bibliothek schadet trotzdem nie.

@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import CratePrep
+@testable import Gridline
 
 final class ScriptActionTests: XCTestCase {
     private let source = URL(fileURLWithPath: "/Users/test/Downloads/Neue Songs")

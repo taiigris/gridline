@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import CratePrep
+@testable import Gridline
 
 final class HotCueLoopSongListTests: XCTestCase {
     func testDecodesJSONLineAfterOtherOutput() throws {
@@ -38,7 +38,7 @@ final class SkippedSongsStoreTests: XCTestCase {
     }
 
     func testSavesAndLoadsSkippedSongs() throws {
-        let suite = "CratePrepTests.\(UUID().uuidString)"
+        let suite = "GridlineTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = SkippedSongsStore(defaults: defaults)

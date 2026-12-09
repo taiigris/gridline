@@ -96,7 +96,7 @@ struct ContentView: View {
             Toggle("Hot Cues auch für bestehende Songs setzen (nicht nur „Neu“)", isOn: $hotCuesForExistingSongs)
                 .help("Gilt nur für „Hot Cues automatisch setzen“. Songs mit vorhandenen Markierungen bleiben immer unverändert.")
             Toggle("„Last Drop“ bei automatisch gesetzten Cues ergänzen", isOn: $hotCuesAddLastDrop)
-                .help("Nur Songs, deren Cues alle noch unverändert von CratePrep stammen. Vorhandene Cues werden nicht angefasst.")
+                .help("Nur Songs, deren Cues alle noch unverändert von Gridline stammen. Vorhandene Cues werden nicht angefasst.")
         }
     }
 
@@ -180,7 +180,7 @@ struct ContentView: View {
         alert.messageText = "Hot Cues automatisch setzen?"
         let scope = hotCuesForExistingSongs ? "alle Songs in „Tracks/All“ und „Neu“" : "die Songs in „Tracks/Neu“"
         let lastDrop = hotCuesAddLastDrop
-            ? " Songs mit unveränderten CratePrep-Cues bekommen zusätzlich den fehlenden „Last Drop“." : ""
+            ? " Songs mit unveränderten Gridline-Cues bekommen zusätzlich den fehlenden „Last Drop“." : ""
         alert.informativeText = "Betrifft \(scope). Songs mit eigenen Hot Cues, Memory Cues oder Loops "
             + "bleiben unverändert.\(lastDrop) Tipp: Vorher einen Probelauf machen."
         alert.addButton(withTitle: "Hot Cues setzen")

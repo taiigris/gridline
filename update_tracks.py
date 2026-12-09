@@ -11,7 +11,7 @@ Führt nacheinander aus (Beatport-Stream-Tools sind bewusst nicht dabei):
     6. check_analysis.py           – neue und einsortierte Songs ohne Rekordbox-Analyse
                                      in "Tracks/Nicht analysiert" sammeln
     7. auto_hot_cues.py            – Hot Cues (Intro, Drop, Break, Last Drop, Outro) für die Songs in
-                                     "Neu" setzen; Songs mit unveränderten CratePrep-Cues bekommen den
+                                     "Neu" setzen; Songs mit unveränderten Gridline-Cues bekommen den
                                      fehlenden Last Drop. Songs mit eigenen Markierungen bleiben unberührt.
 
 Bricht ab, sobald ein Schritt fehlschlägt. Jeder Schritt legt vorher selbst ein Backup an.

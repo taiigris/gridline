@@ -12,7 +12,7 @@ Welche Songs werden NIE verändert?
     Rekordbox-Datenbank oder in den Analysedateien. Ist das nicht sicher feststellbar, wird übersprungen.
     Außerdem: Streams, nicht analysierte Songs und Songs ohne Phrasenanalyse.
     Einzige Ausnahme, nur mit --last-drop-ergaenzen: Songs, deren Cues ALLE noch genau so sind, wie
-    CratePrep sie gesetzt hat (Name, Slot, Standardfarbe, kein Loop, Position passt zur Phrasenanalyse),
+    Gridline sie gesetzt hat (Name, Slot, Standardfarbe, kein Loop, Position passt zur Phrasenanalyse),
     bekommen den fehlenden "Last Drop" auf dem ersten freien Slot dazu. Vorhandene Cues bleiben unberührt.
 
 Woher kommen die Positionen?
@@ -58,7 +58,7 @@ MIN_CUES = 3                     # weniger sichere Punkte -> Song bleibt ohne Cu
 NO_LOOP_END = -1                 # OutMsec ohne Loop
 DEFAULT_COLOR = -1               # Rekordbox-Standardfarbe (wie deine vorhandenen Cues)
 CUE_TAGS = ("PCOB", "PCO2")      # Cue-Listen in den Analysedateien
-SAME_POSITION_MS = 5             # erlaubte Abweichung, damit ein Cue als "unverändert von CratePrep" gilt
+SAME_POSITION_MS = 5             # erlaubte Abweichung, damit ein Cue als "unverändert von Gridline" gilt
 
 LAST_DROP = "Last Drop"
 LEGACY_DROP_2 = "Drop 2"         # Name aus der ersten Version (nur zum Wiedererkennen alter Cues)
@@ -131,7 +131,7 @@ def choose_cues(phrases: list[tuple[int, int]], mood: int) -> list[tuple[str, in
 
 
 def is_untouched_auto_cue(cue, points_ms: dict[str, int]) -> bool:
-    """True, wenn der Cue genau so ist, wie CratePrep ihn gesetzt hätte (nichts selbst geändert)."""
+    """True, wenn der Cue genau so ist, wie Gridline ihn gesetzt hätte (nichts selbst geändert)."""
     expected = points_ms.get(cue.Comment)
     return (
         cue.Kind in HOT_CUE_SLOTS
@@ -207,7 +207,7 @@ def plan_fresh(phrases, beat_times) -> tuple[list[tuple[int, str, int]], str | N
 
 
 def plan_extension(cues: list, anlz_cues: int, phrases, beat_times) -> tuple[list[tuple[int, str, int]], str | None]:
-    """Last Drop für Songs mit unveränderten CratePrep-Cues: [(Slot, Name, ms)] oder ([], Grund)."""
+    """Last Drop für Songs mit unveränderten Gridline-Cues: [(Slot, Name, ms)] oder ([], Grund)."""
     if phrases is None or anlz_cues not in (0, len(cues)):
         return [], SKIP_MARKED
     mood, entries = phrases
@@ -300,7 +300,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--bestehende", action="store_true",
                         help=f"Auch bestehende Songs aus '{PLAYLIST_NAME}' (nicht nur '{NEW_PLAYLIST_NAME}')")
     parser.add_argument("--last-drop-ergaenzen", action="store_true",
-                        help="Songs mit unveränderten CratePrep-Cues bekommen den fehlenden 'Last Drop' dazu")
+                        help="Songs mit unveränderten Gridline-Cues bekommen den fehlenden 'Last Drop' dazu")
     return parser.parse_args()
 
 

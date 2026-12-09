@@ -1,6 +1,6 @@
 """Prüft, ob alle Songs in "Tracks" von Rekordbox analysiert sind (Beatgrid, Wellenform, Tonart).
 
-Songs, die CratePrep importiert, stehen nur in der Datenbank – analysieren kann sie nur Rekordbox selbst.
+Songs, die Gridline importiert, stehen nur in der Datenbank – analysieren kann sie nur Rekordbox selbst.
 Dieses Skript findet alle nicht analysierten Songs im Ordner "Tracks":
     - neue Songs (noch in keiner Genre-Liste) und
     - schon einsortierte Songs (in Genre-/BPM-Listen oder Sets).

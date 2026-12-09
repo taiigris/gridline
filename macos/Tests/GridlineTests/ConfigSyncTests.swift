@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import CratePrep
+@testable import Gridline
 
 final class ConfigSyncTests: XCTestCase {
     private var dir: URL!

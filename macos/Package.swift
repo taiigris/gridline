@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "CratePrep",
+    name: "Gridline",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "CratePrep", path: "Sources/CratePrep"),
-        .testTarget(name: "CratePrepTests", dependencies: ["CratePrep"], path: "Tests/CratePrepTests"),
+        .executableTarget(name: "Gridline", path: "Sources/Gridline"),
+        .testTarget(name: "GridlineTests", dependencies: ["Gridline"], path: "Tests/GridlineTests"),
     ]
 )

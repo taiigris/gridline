@@ -1,9 +1,9 @@
-# CratePrep – macOS-App
+# Gridline – macOS-App
 
 SwiftUI-Oberfläche für die Rekordbox-Skripte im Hauptordner.
 Benutzung, Funktionen und Build-Anleitung: siehe [README im Hauptordner](../README.md).
 
 ```sh
-./macos/build_app.sh               # ➔ macos/build/CratePrep.app
+./macos/build_app.sh               # ➔ macos/build/Gridline.app
 swift test --package-path macos
 ```

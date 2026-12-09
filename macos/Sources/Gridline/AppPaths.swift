@@ -20,7 +20,7 @@ enum AppPaths {
     static var defaultConfig: URL { resources.appending(path: "defaults/\(configFileName)") }
 
     static var configDirectory: URL {
-        URL.applicationSupportDirectory.appending(path: "CratePrep")
+        URL.applicationSupportDirectory.appending(path: "Gridline")
     }
 
     static var configFile: URL { configDirectory.appending(path: configFileName) }

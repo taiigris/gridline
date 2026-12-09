@@ -1,15 +1,15 @@
 #!/bin/bash
-# Baut "CratePrep.app" (Apple Silicon) mit eigener Python-Laufzeit – läuft ohne venv, Homebrew oder ffmpeg.
+# Baut "Gridline.app" (Apple Silicon) mit eigener Python-Laufzeit – läuft ohne venv, Homebrew oder ffmpeg.
 #
-#   ./macos/build_app.sh              -> macos/build/CratePrep.app
+#   ./macos/build_app.sh              -> macos/build/Gridline.app
 #
 # Voraussetzungen zum Bauen (nicht zum Benutzen): Xcode bzw. Command Line Tools und uv (brew install uv).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MACOS="$ROOT/macos"
-APP_NAME="CratePrep"
-BUNDLE_ID="local.crateprep"
+APP_NAME="Gridline"
+BUNDLE_ID="local.gridline"
 VERSION="1.0"
 PYTHON_VERSION="3.14"
 APP="$MACOS/build/$APP_NAME.app"
@@ -22,7 +22,7 @@ BIN_DIR="$(swift build --package-path "$MACOS" -c release --arch arm64 --show-bi
 echo "== App-Bundle anlegen"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$RESOURCES/scripts" "$RESOURCES/defaults"
-cp "$BIN_DIR/CratePrep" "$APP/Contents/MacOS/CratePrep"
+cp "$BIN_DIR/Gridline" "$APP/Contents/MacOS/Gridline"
 cp "$MACOS/Resources/AppIcon.icns" "$RESOURCES/AppIcon.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -32,7 +32,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleName</key><string>$APP_NAME</string>
     <key>CFBundleDisplayName</key><string>$APP_NAME</string>
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-    <key>CFBundleExecutable</key><string>CratePrep</string>
+    <key>CFBundleExecutable</key><string>Gridline</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
