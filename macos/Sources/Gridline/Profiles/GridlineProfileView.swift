@@ -8,7 +8,7 @@ struct GridlineProfileView: View {
     let onMakeDefault: () -> Void
     let onDuplicate: () -> Void
 
-    private let columns = [GridItem(.adaptive(minimum: 200), spacing: 12)]
+    private let columns = [GridItem(.adaptive(minimum: 220), spacing: 12)]
 
     var body: some View {
         ScrollView {
@@ -75,10 +75,10 @@ struct GridlineProfileView: View {
                 ForEach(info.genreGroups) { group in
                     let count = songs.filter { $0.mainGenre.caseInsensitiveCompare(group.name) == .orderedSame }.count
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack {
+                        HStack(alignment: .firstTextBaseline) {
                             Image(systemName: count >= info.minSongsForBpmSplit ? "folder.fill" : "music.note.list")
                                 .foregroundStyle(.tint)
-                            Text(group.name).bold().lineLimit(1)
+                            Text(group.name).bold().lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             CountBadge(count: songs.isEmpty ? nil : count)
                         }

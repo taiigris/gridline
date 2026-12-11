@@ -214,15 +214,19 @@ private struct PlaylistRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "music.note.list").foregroundStyle(.secondary)
                 TextField("Name", text: $playlist.name).textFieldStyle(.plain).frame(minWidth: 120)
-                RuleSummary(rules: playlist.rules)
                 Spacer()
                 CountBadge(count: snapshot?.count(parentRules.combined(with: playlist.rules)))
                 Button("Regeln", systemImage: "slider.horizontal.3") { withAnimation(.snappy) { isEditing.toggle() } }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
+                    .help("Regeln dieser Liste (zusätzlich zu denen des Ordners)")
                 Button("Entfernen", systemImage: "minus.circle", action: onDelete)
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
+                    .help("Liste entfernen")
+            }
+            if !playlist.rules.isEmpty && !isEditing {
+                RuleSummary(rules: playlist.rules).padding(.leading, 24)
             }
             if isEditing {
                 RuleEditorView(rules: $playlist.rules, snapshot: snapshot)

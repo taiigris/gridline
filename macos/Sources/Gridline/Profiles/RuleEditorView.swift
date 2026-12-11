@@ -1,53 +1,67 @@
 import SwiftUI
 
-/// Regeln eines Ordners oder einer Liste bearbeiten: Genres, BPM, Tonart, Bewertung, Jahr, MyTags.
+/// Regeln eines Ordners oder einer Liste bearbeiten: Genre, BPM, Energie, Tonart, Bewertung, Jahr, MyTags.
+///
+/// `isCompact`: Beschriftung über dem Feld statt daneben – für schmale Spalten (Set-Builder).
 struct RuleEditorView: View {
     @Binding var rules: ProfileRules
     let snapshot: LibrarySnapshot?
+    var isCompact = false
+
+    private struct Row: Identifiable {
+        let title: String
+        let symbol: String
+        let content: AnyView
+        var id: String { title }
+    }
 
     var body: some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-            GridRow {
-                label("Genre", "music.note")
-                ValuePicker(values: $rules.genres, options: genreOptions, placeholder: "Alle Genres",
-                            addTitle: "Genre", tint: .purple)
+        if isCompact {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(rows) { row in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(row.title, systemImage: row.symbol).font(.subheadline).foregroundStyle(.secondary)
+                        row.content
+                    }
+                }
             }
-            GridRow {
-                label("BPM", "metronome")
-                RangeFields(low: $rules.bpmMin, high: $rules.bpmMax, range: 1...300, unit: "BPM")
-            }
-            GridRow {
-                label("Energie", "bolt.fill")
-                EnergyRangePicker(low: $rules.energyMin, high: $rules.energyMax)
-            }
-            GridRow {
-                label("Tonart", "pianokeys")
-                CamelotPicker(selection: $rules.keys)
-            }
-            GridRow {
-                label("Bewertung", "star")
-                RatingPicker(minimum: $rules.ratingMin)
-            }
-            GridRow {
-                label("Jahr", "calendar")
-                RangeFields(low: $rules.yearMin, high: $rules.yearMax, range: 1900...2100, unit: "")
-            }
-            GridRow {
-                label("MyTag", "tag")
-                ValuePicker(values: $rules.myTags, options: (snapshot?.myTags ?? []).map { ($0, nil) },
-                            placeholder: "Egal", addTitle: "MyTag", tint: .pink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
+                ForEach(rows) { row in
+                    GridRow {
+                        Label(row.title, systemImage: row.symbol)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                            .gridColumnAlignment(.trailing)
+                        row.content
+                    }
+                }
             }
         }
     }
 
-    private var genreOptions: [(String, Int?)] {
-        snapshot?.genreCounts.map { ($0.name, $0.count) } ?? []
+    private var rows: [Row] {
+        [
+            Row(title: "Genre", symbol: "music.note", content: AnyView(
+                ValuePicker(values: $rules.genres, options: genreOptions, placeholder: "Alle Genres",
+                            addTitle: "Genre", tint: .purple))),
+            Row(title: "BPM", symbol: "metronome", content: AnyView(
+                RangeFields(low: $rules.bpmMin, high: $rules.bpmMax, range: 1...300, unit: "BPM"))),
+            Row(title: "Energie", symbol: "bolt.fill", content: AnyView(
+                EnergyRangePicker(low: $rules.energyMin, high: $rules.energyMax))),
+            Row(title: "Tonart", symbol: "pianokeys", content: AnyView(CamelotPicker(selection: $rules.keys))),
+            Row(title: "Bewertung", symbol: "star", content: AnyView(RatingPicker(minimum: $rules.ratingMin))),
+            Row(title: "Jahr", symbol: "calendar", content: AnyView(
+                RangeFields(low: $rules.yearMin, high: $rules.yearMax, range: 1900...2100, unit: ""))),
+            Row(title: "MyTag", symbol: "tag", content: AnyView(
+                ValuePicker(values: $rules.myTags, options: (snapshot?.myTags ?? []).map { ($0, nil) },
+                            placeholder: "Egal", addTitle: "MyTag", tint: .pink))),
+        ]
     }
 
-    private func label(_ title: String, _ symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .foregroundStyle(.secondary)
-            .gridColumnAlignment(.trailing)
+    private var genreOptions: [(String, Int?)] {
+        snapshot?.genreCounts.map { ($0.name, $0.count) } ?? []
     }
 }
 
@@ -124,7 +138,7 @@ private struct CamelotPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(["A", "B"], id: \.self) { letter in
-                HStack(spacing: 3) {
+                HStack(spacing: 2) {
                     ForEach(Self.numbers, id: \.self) { number in
                         keyButton("\(number)\(letter)", hue: Double(number - 1) / 12)
                     }
@@ -143,10 +157,13 @@ private struct CamelotPicker: View {
             selection = isOn ? selection.filter { $0.caseInsensitiveCompare(key) != .orderedSame } : selection + [key]
         } label: {
             Text(key)
-                .font(.caption.monospacedDigit().weight(isOn ? .bold : .regular))
-                .frame(width: 30, height: 22)
+                .font(.system(size: 10, weight: isOn ? .bold : .regular).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(minWidth: 18, maxWidth: 32, minHeight: 22)
                 .background(isOn ? color : color.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                 .foregroundStyle(isOn ? .white : .primary)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(isOn ? "\(key) abwählen" : "Nur Songs in \(key)")
@@ -159,25 +176,32 @@ private struct EnergyRangePicker: View {
     @Binding var high: Int?
 
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(1...10, id: \.self) { level in
-                let isOn = (low ?? 1) <= level && level <= (high ?? 10) && (low != nil || high != nil)
-                Button { choose(level) } label: {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(EnergyStyle.color(Double(level)).opacity(isOn ? 1 : 0.2))
-                        .frame(width: 22, height: 10 + CGFloat(level) * 1.6)
-                        .overlay(alignment: .bottom) {
-                            Text("\(level)").font(.system(size: 9).monospacedDigit()).foregroundStyle(isOn ? .white : .secondary)
-                        }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(1...10, id: \.self) { level in
+                    let isOn = (low ?? 1) <= level && level <= (high ?? 10) && (low != nil || high != nil)
+                    Button { choose(level) } label: {
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(EnergyStyle.color(Double(level)).opacity(isOn ? 1 : 0.2))
+                            .frame(minWidth: 14, maxWidth: 26)
+                            .frame(height: 10 + CGFloat(level) * 1.6)
+                            .overlay(alignment: .bottom) {
+                                Text("\(level)").font(.system(size: 9).monospacedDigit())
+                                    .foregroundStyle(isOn ? .white : .secondary)
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Energie \(level)")
                 }
-                .buttonStyle(.plain)
-                .frame(height: 28, alignment: .bottom)
-                .help("Energie \(level)")
             }
-            Text(RuleSummary.range(low, high, unit: "") ?? "Egal").foregroundStyle(.secondary).padding(.leading, 6)
-            if low != nil || high != nil {
-                Button("Zurücksetzen", systemImage: "xmark.circle.fill") { low = nil; high = nil }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text(RuleSummary.range(low, high, unit: "").map { "Energie \($0)" } ?? "Egal – Klick wählt, zweiter Klick ergibt einen Bereich")
+                    .font(.caption).foregroundStyle(.secondary)
+                if low != nil || high != nil {
+                    Button("Zurücksetzen", systemImage: "xmark.circle.fill") { low = nil; high = nil }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                }
             }
         }
     }

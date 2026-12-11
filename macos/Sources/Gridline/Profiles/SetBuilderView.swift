@@ -13,8 +13,8 @@ struct SetBuilderView: View {
 
     var body: some View {
         HSplitView {
-            settings.frame(minWidth: 300, idealWidth: 330, maxWidth: 380, maxHeight: .infinity, alignment: .top)
-            result.frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+            settings.frame(minWidth: 320, idealWidth: 340, maxWidth: 400, maxHeight: .infinity, alignment: .top)
+            result.frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -54,7 +54,7 @@ struct SetBuilderView: View {
                     }
                     .buttonStyle(.plain)
                     if showsFilter {
-                        RuleEditorView(rules: $model.rules, snapshot: snapshot)
+                        RuleEditorView(rules: $model.rules, snapshot: snapshot, isCompact: true)
                     } else {
                         RuleSummary(rules: model.rules)
                     }
@@ -80,6 +80,7 @@ struct SetBuilderView: View {
                 }
             }
             .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -91,8 +92,8 @@ struct SetBuilderView: View {
             VStack(alignment: .leading, spacing: 4) {
                 CurvePreview(points: snapshot?.curves[curve.rawValue] ?? [])
                     .frame(height: 34)
-                Text(curve.title).bold()
-                Text(curve.subtitle).font(.caption2).foregroundStyle(.secondary)
+                Text(curve.title).bold().lineLimit(1).minimumScaleFactor(0.85)
+                Text(curve.subtitle).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -118,7 +119,9 @@ struct SetBuilderView: View {
             }
         } else {
             VStack(spacing: 0) {
-                EnergyChart(entries: model.entries).frame(height: 170).padding([.horizontal, .top], 16)
+                EnergyChart(entries: model.entries).frame(height: 160).padding([.horizontal, .top], 16)
+                Text("Ziehen zum Umsortieren · 🔒 bleibt beim Neu-Vorschlagen · ⋯ für mehr")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2).padding(.horizontal, 16).padding(.top, 4)
                 if let error = model.error {
                     Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).padding(8)
                 }
@@ -144,24 +147,24 @@ struct SetBuilderView: View {
 
     private var saveBar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(model.entries.count) Songs · \(Self.duration(minutes: model.totalSeconds / 60))")
                     .font(.headline.monospacedDigit())
                 if let pool = model.poolSize {
-                    Text("aus \(pool) passenden Songs").font(.caption).foregroundStyle(.secondary)
+                    Text("aus \(pool) passenden").font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
-                Text("Ziehen zum Umsortieren · Schloss = bleibt beim Neu-Vorschlagen")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
                 TextField("Set-Name", text: $model.name).textFieldStyle(.roundedBorder)
                 Button("Probelauf", systemImage: "eye") { save(dryRun: true) }
+                    .labelStyle(.iconOnly)
+                    .help("Probelauf: zeigt im Protokoll, was gespeichert würde")
                     .disabled(!canSave(true) || isNameEmpty)
-                Button("In Rekordbox speichern", systemImage: "square.and.arrow.down.on.square") { save(dryRun: false) }
+                Button("Speichern", systemImage: "square.and.arrow.down.on.square") { save(dryRun: false) }
                     .buttonStyle(.borderedProminent)
+                    .fixedSize()
                     .disabled(!canSave(false) || isNameEmpty)
-                    .help("Legt „Tracks/Sets/\(model.name)“ an – Rekordbox muss geschlossen sein. Vorher wird ein Backup angelegt.")
+                    .help("Legt „Tracks/Sets/\(model.name)“ in Rekordbox an – Rekordbox muss geschlossen sein. Vorher wird ein Backup angelegt.")
             }
         }
         .padding(12)
@@ -258,13 +261,19 @@ private struct SetEntryRow: View {
             EnergyBadge(energy: entry.song.energy,
                         source: "\(entry.song.energySource), Bibliothek: \(entry.song.absoluteEnergy)")
             VStack(alignment: .leading, spacing: 1) {
-                Text(entry.song.title).lineLimit(1)
-                Text(entry.song.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(entry.song.title).lineLimit(2)
+                if !entry.song.artist.isEmpty {
+                    Text(entry.song.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help([entry.song.artist, entry.song.title].filter { !$0.isEmpty }.joined(separator: " – "))
             transition
-            Text(entry.song.key.isEmpty ? "–" : entry.song.key).font(.callout.monospacedDigit()).frame(width: 32)
-            Text("\(entry.song.bpm)").font(.callout.monospacedDigit()).frame(width: 32, alignment: .trailing)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text("\(entry.song.bpm)").font(.callout.monospacedDigit())
+                Text(entry.song.key.isEmpty ? "–" : entry.song.key).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .frame(width: 34, alignment: .trailing)
             actions
         }
         .padding(.vertical, 2)
@@ -288,7 +297,7 @@ private struct SetEntryRow: View {
                         .help("BPM-Änderung zum vorherigen Song")
                 }
             }
-            .frame(width: 56, alignment: .trailing)
+            .frame(width: 50, alignment: .trailing)
         }
     }
 

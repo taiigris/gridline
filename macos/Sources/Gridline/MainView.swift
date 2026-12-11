@@ -15,5 +15,6 @@ struct MainView: View {
                 .tabItem { Label("Sets & Profile", systemImage: "square.stack.3d.up") }
                 .tag(Tab.profiles)
         }
+        .frame(minWidth: 1060, minHeight: 680)
     }
 }

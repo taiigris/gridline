@@ -10,13 +10,15 @@ struct ProfilesView: View {
     @State private var snapshotError: String?
     @State private var selection: String? = ProfileDocument.gridlineID
     @State private var setBuilder = SetBuilderModel()
+    /// Seitenleiste immer sichtbar – sonst ist sie nach dem Start manchmal eingeklappt.
+    @State private var columns = NavigationSplitViewVisibility.all
     private static let setBuilderID = "__set-builder__"
     /// Nach dem Start eines Laufs ins Protokoll wechseln.
     let onRunStarted: () -> Void
 
     var body: some View {
-        NavigationSplitView {
-            sidebar.navigationSplitViewColumnWidth(min: 200, ideal: 230)
+        NavigationSplitView(columnVisibility: $columns) {
+            sidebar.navigationSplitViewColumnWidth(min: 210, ideal: 240)
         } detail: {
             detail
         }
@@ -36,8 +38,10 @@ struct ProfilesView: View {
             Section("Eigene Profile") {
                 ForEach(store.document.profiles) { row(id: $0.id, name: $0.name, symbol: "square.stack.3d.up") }
                 if store.document.profiles.isEmpty {
-                    Text("Noch keine – dupliziere das Gridline-Profil oder lege ein neues an.")
+                    Text("Noch keine – dupliziere das Gridline-Profil oder lege unten ein neues an.")
                         .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -58,8 +62,8 @@ struct ProfilesView: View {
 
     private func row(id: String, name: String, symbol: String) -> some View {
         HStack {
-            Label(name, systemImage: symbol)
-            Spacer()
+            Label(name, systemImage: symbol).lineLimit(1).help(name)
+            Spacer(minLength: 4)
             if store.isDefault(id) {
                 Image(systemName: "star.fill").foregroundStyle(.yellow).help("Standard für „Update Tracks“")
             }
