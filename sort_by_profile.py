@@ -24,6 +24,7 @@ from pyrekordbox import MasterDatabase
 from pyrekordbox.utils import get_rekordbox_pid
 
 import sort_rekordbox_playlist
+from energy import load_energies
 from genre_config import FOLDER_NAME, NEW_PLAYLIST_NAME, PLAYLIST_NAME
 from profiles import (
     GRIDLINE_PROFILE_ID,
@@ -35,6 +36,7 @@ from profiles import (
     load_state,
     load_store,
     profile_state,
+    profile_uses_energy,
     rules_match,
     save_state,
 )
@@ -69,8 +71,8 @@ class PlannedList:
         return f"{self.folder}/{self.name}" if self.folder else self.name
 
 
-def song_facts(content) -> SongFacts:
-    """Regel-relevante Daten eines Rekordbox-Songs."""
+def song_facts(content, energy: int = 0) -> SongFacts:
+    """Regel-relevante Daten eines Rekordbox-Songs (Energie aus energy.load_energies)."""
     genre = clean_genre(content.Genre.Name if content.Genre else None)
     return SongFacts(
         id=str(content.ID),
@@ -81,6 +83,7 @@ def song_facts(content) -> SongFacts:
         rating=int(content.Rating or 0),
         year=int(content.ReleaseYear or 0),
         my_tags=tuple(content.MyTagNames or ()),
+        energy=energy,
     )
 
 
@@ -208,7 +211,8 @@ def report_unmanaged(db: MasterDatabase, profile_folder, planned: list[PlannedLi
 def sync_profile(db: MasterDatabase, tracks, profile: Profile, songs: list, state: dict,
                  clear_new: bool, dry_run: bool) -> tuple[int, dict]:
     """Gleicht den Profil-Ordner ab. Gibt (hinzugefügte Einträge, neuer Sync-Zustand) zurück."""
-    facts = [song_facts(c) for c in songs]
+    energies = load_energies(db, songs) if profile_uses_energy(profile) else {}
+    facts = [song_facts(c, energies[str(c.ID)].energy if str(c.ID) in energies else 0) for c in songs]
     check_name(db, tracks, profile, facts, state)
     failed, profile_failed = apply_renames(db, tracks, profile, state, dry_run)
     if profile_failed:

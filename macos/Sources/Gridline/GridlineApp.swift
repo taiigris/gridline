@@ -19,6 +19,6 @@ struct GridlineApp: App {
                 .environment(runner)
                 .environment(rekordbox)
         }
-        .defaultSize(width: 1000, height: 700)
+        .defaultSize(width: 1240, height: 820)
     }
 }

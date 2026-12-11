@@ -1,6 +1,7 @@
 """Gibt der App alles, was der Profil-Editor braucht, als eine JSON-Zeile aus (liest nur).
 
-- songs: Regel-Daten aller Songs in "Tracks/All" (für die Live-Zählung im Regel-Editor)
+- songs: Regel-Daten aller Songs in "Tracks/All" inkl. Energie, Titel und Künstler
+  (für die Live-Zählung im Regel-Editor und den Set-Builder)
 - my_tags: alle MyTags aus Rekordbox
 - gridline: das eingebaute Gridline-Profil (Genre-Gruppen und BPM-Bereiche aus genre_config.py)
 
@@ -22,6 +23,8 @@ from genre_config import (
     UNKNOWN_GENRE,
 )
 from profiles import RESERVED_PROFILE_NAMES, UNMATCHED_PLAYLIST_NAME
+from energy import load_energies
+from set_builder import CURVES
 from sort_by_profile import song_facts
 from sort_rekordbox_playlist import find_folder, load_songs
 
@@ -38,17 +41,30 @@ def gridline_profile() -> dict:
     }
 
 
+def song_snapshot(content, energy) -> dict:
+    """Regel-Daten plus Anzeige-Infos (Titel, Künstler, Länge, Energie-Quelle) eines Songs."""
+    facts = song_facts(content, energy.energy if energy else 0).to_dict()
+    return {**facts,
+            "title": content.Title or content.FileNameL or "",
+            "artist": content.Artist.Name if content.Artist else "",
+            "length": int(content.Length or 0),
+            "energy_source": energy.source if energy else ""}
+
+
 def main() -> None:
     db = MasterDatabase()
     try:
         songs = load_songs(db, find_folder(db, FOLDER_NAME), PLAYLIST_NAME)
+        energies = load_energies(db, songs)
         snapshot = {
-            "songs": [song_facts(c).to_dict() for c in songs],
+            "songs": [song_snapshot(c, energies.get(str(c.ID))) for c in songs],
             "my_tags": sorted({t.Name for t in db.get_my_tag().all() if t.Name}, key=str.casefold),
             "gridline": gridline_profile(),
             # Für die Prüfung in der App – dieselben Namen wie profiles.parse_store
             "reserved_profile_names": sorted(RESERVED_PROFILE_NAMES),
             "unmatched_playlist_name": UNMATCHED_PLAYLIST_NAME,
+            # Kurven des Set-Builders (Position 0–1, Energie 1–10) für die Vorschau
+            "curves": {name: [list(point) for point in points] for name, points in CURVES.items()},
         }
     finally:
         db.close()

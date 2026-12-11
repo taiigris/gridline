@@ -34,6 +34,8 @@ struct LibrarySnapshot: Decodable, Equatable {
     /// Namen, die ein Profil nicht haben darf (casefold) – dieselben wie in profiles.py.
     let reservedProfileNames: [String]
     let unmatchedPlaylistName: String
+    /// Set-Builder-Kurven: Name -> [[Position 0–1, Energie 1–10]]
+    let curves: [String: [[Double]]]
 
     enum LoadError: LocalizedError {
         case scriptFailed(String)

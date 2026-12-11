@@ -17,6 +17,10 @@ struct RuleEditorView: View {
                 RangeFields(low: $rules.bpmMin, high: $rules.bpmMax, range: 1...300, unit: "BPM")
             }
             GridRow {
+                label("Energie", "bolt.fill")
+                EnergyRangePicker(low: $rules.energyMin, high: $rules.energyMax)
+            }
+            GridRow {
                 label("Tonart", "pianokeys")
                 CamelotPicker(selection: $rules.keys)
             }
@@ -146,6 +150,47 @@ private struct CamelotPicker: View {
         }
         .buttonStyle(.plain)
         .help(isOn ? "\(key) abwählen" : "Nur Songs in \(key)")
+    }
+}
+
+/// Energie 1–10 als Balken: erster Klick = von, zweiter = bis; Klick auf „Egal“ setzt zurück.
+private struct EnergyRangePicker: View {
+    @Binding var low: Int?
+    @Binding var high: Int?
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(1...10, id: \.self) { level in
+                let isOn = (low ?? 1) <= level && level <= (high ?? 10) && (low != nil || high != nil)
+                Button { choose(level) } label: {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(EnergyStyle.color(Double(level)).opacity(isOn ? 1 : 0.2))
+                        .frame(width: 22, height: 10 + CGFloat(level) * 1.6)
+                        .overlay(alignment: .bottom) {
+                            Text("\(level)").font(.system(size: 9).monospacedDigit()).foregroundStyle(isOn ? .white : .secondary)
+                        }
+                }
+                .buttonStyle(.plain)
+                .frame(height: 28, alignment: .bottom)
+                .help("Energie \(level)")
+            }
+            Text(RuleSummary.range(low, high, unit: "") ?? "Egal").foregroundStyle(.secondary).padding(.leading, 6)
+            if low != nil || high != nil {
+                Button("Zurücksetzen", systemImage: "xmark.circle.fill") { low = nil; high = nil }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Erster Klick setzt einen einzelnen Wert, der zweite erweitert zum Bereich.
+    private func choose(_ level: Int) {
+        if let low, let high, low == high, level != low {
+            self.low = min(low, level)
+            self.high = max(low, level)
+        } else {
+            low = level
+            high = level
+        }
     }
 }
 

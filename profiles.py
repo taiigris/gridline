@@ -18,7 +18,7 @@ Die Profile legt die App an (Bereich "Sets & Profile") und speichert sie als JSO
 
 "gridline" ist das eingebaute Gridline-Profil (Genre- und BPM-Ordner aus genre_config.py).
 Regeln (alle optional, alle müssen gelten): genres, bpm_min, bpm_max, keys, rating_min,
-year_min, year_max, my_tags. Dieselbe Logik steckt in der App (ProfileRules.swift) –
+year_min, year_max, my_tags, energy_min, energy_max (Energie 1–10, siehe energy.py). Dieselbe Logik steckt in der App (ProfileRules.swift) –
 tests/fixtures/rule_cases.json prüft, dass beide gleich entscheiden.
 """
 import json
@@ -42,7 +42,8 @@ RESERVED_PROFILE_NAMES = {
     for name in (PLAYLIST_NAME, NEW_PLAYLIST_NAME, SETS_FOLDER_NAME, UNANALYSED_PLAYLIST_NAME, UNKNOWN_GENRE)
 } | {genre.casefold() for genre in GENRE_GROUPS}
 
-RULE_KEYS = {"genres", "bpm_min", "bpm_max", "keys", "rating_min", "year_min", "year_max", "my_tags"}
+RULE_KEYS = {"genres", "bpm_min", "bpm_max", "keys", "rating_min", "year_min", "year_max", "my_tags",
+             "energy_min", "energy_max"}
 # Platzhalter, wenn sich zwei Werte-Listen nicht überschneiden: passt auf keinen Song
 NO_OVERLAP = "\0keine-Überschneidung"
 
@@ -65,6 +66,7 @@ class SongFacts:
     rating: int = 0
     year: int = 0
     my_tags: tuple[str, ...] = ()
+    energy: int = 0
 
     @classmethod
     def from_dict(cls, data: dict) -> "SongFacts":
@@ -77,11 +79,13 @@ class SongFacts:
             rating=int(data.get("rating") or 0),
             year=int(data.get("year") or 0),
             my_tags=tuple(data.get("my_tags") or ()),
+            energy=int(data.get("energy") or 0),
         )
 
     def to_dict(self) -> dict:
         return {"id": self.id, "genre": self.genre, "main_genre": self.main_genre, "bpm": self.bpm,
-                "key": self.key, "rating": self.rating, "year": self.year, "my_tags": list(self.my_tags)}
+                "key": self.key, "rating": self.rating, "year": self.year, "my_tags": list(self.my_tags),
+                "energy": self.energy}
 
 
 @dataclass(frozen=True)
@@ -94,6 +98,12 @@ class Rules:
     year_min: int | None = None
     year_max: int | None = None
     my_tags: tuple[str, ...] = ()
+    energy_min: int | None = None
+    energy_max: int | None = None
+
+    @property
+    def uses_energy(self) -> bool:
+        return self.energy_min is not None or self.energy_max is not None
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "Rules":
@@ -110,8 +120,11 @@ class Rules:
             year_min=_optional_int(data.get("year_min"), "year_min"),
             year_max=_optional_int(data.get("year_max"), "year_max"),
             my_tags=_text_list(data.get("my_tags"), "my_tags"),
+            energy_min=_optional_int(data.get("energy_min"), "energy_min"),
+            energy_max=_optional_int(data.get("energy_max"), "energy_max"),
         )
-        for low, high, label in ((rules.bpm_min, rules.bpm_max, "BPM"), (rules.year_min, rules.year_max, "Jahr")):
+        for low, high, label in ((rules.bpm_min, rules.bpm_max, "BPM"), (rules.year_min, rules.year_max, "Jahr"),
+                                 (rules.energy_min, rules.energy_max, "Energie")):
             if low is not None and high is not None and low > high:
                 raise ProfileError(f"{label}: Minimum {low} ist größer als Maximum {high}")
         return rules
@@ -127,6 +140,8 @@ class Rules:
             year_min=_pick(max, self.year_min, inner.year_min),
             year_max=_pick(min, self.year_max, inner.year_max),
             my_tags=_intersect(self.my_tags, inner.my_tags),
+            energy_min=_pick(max, self.energy_min, inner.energy_min),
+            energy_max=_pick(min, self.energy_max, inner.energy_max),
         )
 
 
@@ -186,6 +201,8 @@ def rules_match(rules: Rules, song: SongFacts) -> bool:
         return False
     if rules.my_tags and not _folded(rules.my_tags) & _folded(song.my_tags):
         return False
+    if not _in_range(song.energy, rules.energy_min, rules.energy_max):
+        return False
     return True
 
 
@@ -213,6 +230,10 @@ class Profile:
     id: str
     name: str
     folders: tuple[FolderSpec, ...] = ()
+
+
+def profile_uses_energy(profile: "Profile") -> bool:
+    return any(f.rules.uses_energy or any(p.rules.uses_energy for p in f.playlists) for f in profile.folders)
 
 
 @dataclass(frozen=True)

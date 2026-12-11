@@ -76,6 +76,15 @@ extension ScriptAction {
             symbol: "music.note.list", script: sortByProfile.script, fixedArguments: ["--profil", id])
     }
 
+    /// Ein Set aus dem Set-Builder als Wiedergabeliste in „Tracks/Sets“ anlegen.
+    static func saveSet(name: String, songIDs: [String]) -> ScriptAction {
+        ScriptAction(
+            id: "set-save", title: "Set „\(name)“ speichern",
+            summary: "Legt „Tracks/Sets/\(name)“ mit \(songIDs.count) Songs in dieser Reihenfolge an.",
+            symbol: "square.and.arrow.down.on.square", script: "set_builder.py",
+            fixedArguments: ["speichern", "--name", name, "--songs"] + songIDs)
+    }
+
     /// Alle Einzelfunktionen in sinnvoller Reihenfolge.
     static let all: [ScriptAction] = [
         ScriptAction(

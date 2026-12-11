@@ -74,6 +74,27 @@ Im Tab **Sets & Profile** legst du fest, *wie* Gridline deine Songs einsortiert.
   Die Genre-Ordner bleiben dabei unverändert. Umbenennen in der App benennt in Rekordbox um; entfernte
   Ordner bleiben in Rekordbox stehen und werden nur gemeldet.
 - Gespeichert in `~/Library/Application Support/Gridline/profiles.json`.
+- Vorlage **Phasen**: Ordner *Opening*, *Warm-up*, *Peak Time* und *Closing* nach Energie – zum Anpassen
+  oder um Songs selbst in Phasen-Ordner zu packen.
+
+### Set-Builder
+
+Wähle eine Kurve – **Opening** (ruhig ➔ aufbauend), **Peak Time** (hoch, mit Wellen), **Closing**
+(ausklingend) oder **Ganzer Abend** – dazu Länge und optional Filter (z. B. nur Afro House, 120–126 BPM).
+Gridline schlägt Songs vor, die der Energiekurve folgen, mit harmonischen Übergängen im Camelot-Rad und
+sanften Tempo-Wechseln. Danach anpassen:
+
+- 🔒 **Sperren** – der Song bleibt beim *Neu vorschlagen* an seinem Platz
+- **Ersetzen** durch einen der vorgeschlagenen Alternativen, **Entfernen**, **Umsortieren** per Ziehen
+- **Energie korrigieren** – gilt dann überall in Gridline
+- **In Rekordbox speichern** ➔ `Tracks/Sets/<Name>` in genau dieser Reihenfolge (mit Backup, Probelauf möglich)
+
+**Woher die Energie kommt** (1 = ruhig, 10 = Peak): deine manuelle Korrektur, sonst ein Mixed-In-Key-Wert
+im Kommentar (`… Energy 7`), sonst berechnet aus der Rekordbox-Analyse – 3-Band-Wellenform (Lautheit und wie
+viel des Songs voll aufdreht), Phrasen-Stimmung und BPM, eingeordnet innerhalb deiner Bibliothek. Nichts
+verlässt deinen Rechner. Im Set-Builder wird die Energie zusätzlich auf die Songs verteilt, die zum Filter
+passen – so hat auch ein reines Afro-House-Set eine echte Kurve. Die erste Berechnung dauert etwa eine halbe
+Minute, danach geht es in Sekunden.
 
 ## Sicherheit zuerst
 

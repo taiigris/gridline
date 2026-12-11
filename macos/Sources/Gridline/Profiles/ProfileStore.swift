@@ -71,6 +71,16 @@ enum ProfileTemplates {
         SetProfile(name: name, folders: [ProfileFolder(name: "Meine Liste")])
     }
 
+    /// Set-Phasen nach Energie (relativ zur ganzen Bibliothek) – als Startpunkt zum Anpassen.
+    static func phases(named name: String) -> SetProfile {
+        SetProfile(name: name, folders: [
+            ProfileFolder(name: "Opening", rules: ProfileRules(energyMin: 1, energyMax: 3)),
+            ProfileFolder(name: "Warm-up", rules: ProfileRules(energyMin: 4, energyMax: 6)),
+            ProfileFolder(name: "Peak Time", rules: ProfileRules(energyMin: 7, energyMax: 10)),
+            ProfileFolder(name: "Closing", rules: ProfileRules(energyMin: 5, energyMax: 7)),
+        ])
+    }
+
     /// Das Gridline-Profil als eigenes Profil: ein Ordner pro Hauptgenre mit „Alle“ und den BPM-Listen.
     static func copy(of gridline: GridlineProfileInfo, named name: String) -> SetProfile {
         let folders = gridline.genreGroups.map { group in

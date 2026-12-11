@@ -9,6 +9,8 @@ struct ProfilesView: View {
     @State private var snapshot: LibrarySnapshot?
     @State private var snapshotError: String?
     @State private var selection: String? = ProfileDocument.gridlineID
+    @State private var setBuilder = SetBuilderModel()
+    private static let setBuilderID = "__set-builder__"
     /// Nach dem Start eines Laufs ins Protokoll wechseln.
     let onRunStarted: () -> Void
 
@@ -25,6 +27,9 @@ struct ProfilesView: View {
 
     private var sidebar: some View {
         List(selection: $selection) {
+            Section("Sets") {
+                row(id: Self.setBuilderID, name: "Set-Builder", symbol: "waveform.path.ecg")
+            }
             Section("Eingebaut") {
                 row(id: ProfileDocument.gridlineID, name: "Gridline-Profil", symbol: "lock.fill")
             }
@@ -42,6 +47,9 @@ struct ProfilesView: View {
     private var newProfileMenu: some View {
         Menu("Neues Profil", systemImage: "plus") {
             Button("Leeres Profil") { add(ProfileTemplates.empty(named: uniqueName("Mein Profil"))) }
+            Button("Phasen: Opening, Warm-up, Peak Time, Closing") {
+                add(ProfileTemplates.phases(named: uniqueName("Set-Phasen")))
+            }
             Button("Kopie des Gridline-Profils", action: duplicateGridline).disabled(snapshot == nil)
         }
         .menuStyle(.borderlessButton)
@@ -83,7 +91,10 @@ struct ProfilesView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if selection == ProfileDocument.gridlineID || selection == nil {
+        if selection == Self.setBuilderID {
+            SetBuilderView(model: setBuilder, snapshot: snapshot, canSave: canApply,
+                           onSave: saveSet, onEnergyChanged: { Task { await loadSnapshot() } })
+        } else if selection == ProfileDocument.gridlineID || selection == nil {
             GridlineProfileView(info: snapshot?.gridline, songs: snapshot?.songs ?? [],
                                 isDefault: store.isDefault(ProfileDocument.gridlineID),
                                 onMakeDefault: { store.setDefault(ProfileDocument.gridlineID) },
@@ -128,6 +139,11 @@ struct ProfilesView: View {
 
     private func apply(_ profile: SetProfile, dryRun: Bool) {
         runner.run(.applyProfile(id: profile.id, name: profile.name), source: nil, dryRun: dryRun, clearNew: false)
+        onRunStarted()
+    }
+
+    private func saveSet(name: String, songIDs: [String], dryRun: Bool) {
+        runner.run(.saveSet(name: name, songIDs: songIDs), source: nil, dryRun: dryRun, clearNew: false)
         onRunStarted()
     }
 

@@ -46,6 +46,29 @@ struct FlowLayout: Layout {
     }
 }
 
+/// Farben für Energie 1–10: kühl (ruhig) ➔ warm (Peak).
+enum EnergyStyle {
+    static func color(_ energy: Double) -> Color {
+        let clamped = min(max(energy, 1), 10)
+        return Color(hue: 0.62 - (clamped - 1) / 9 * 0.62, saturation: 0.7, brightness: 0.9)
+    }
+}
+
+/// Energie als farbige Kapsel.
+struct EnergyBadge: View {
+    let energy: Double
+    var source = ""
+
+    var body: some View {
+        Text(energy == 0 ? "–" : energy.formatted(.number.precision(.fractionLength(0))))
+            .font(.caption.monospacedDigit().bold())
+            .frame(width: 24, height: 18)
+            .background(energy == 0 ? Color.gray.opacity(0.3) : EnergyStyle.color(energy), in: Capsule())
+            .foregroundStyle(.white)
+            .help(source.isEmpty ? "Energie" : "Energie (\(source))")
+    }
+}
+
 /// Kleine, abgerundete Marke für eine Regel oder einen Wert.
 struct Chip: View {
     let text: String
@@ -123,6 +146,9 @@ struct RuleSummary: View {
             items.append(Item(text: year, symbol: "calendar", tint: .green))
         }
         items += rules.myTags.map { Item(text: $0, symbol: "tag", tint: .pink) }
+        if let energy = range(rules.energyMin, rules.energyMax, unit: "") {
+            items.append(Item(text: "Energie \(energy)", symbol: "bolt.fill", tint: .orange))
+        }
         return items
     }
 

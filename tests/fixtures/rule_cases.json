@@ -237,6 +237,45 @@
         "bpm": 124
       },
       "matches": true
+    },
+    {
+      "name": "Energie im Bereich",
+      "rules": {
+        "energy_min": 7,
+        "energy_max": 10
+      },
+      "song": {
+        "genre": "Techno",
+        "main_genre": "Techno",
+        "bpm": 132,
+        "energy": 8
+      },
+      "matches": true
+    },
+    {
+      "name": "Energie zu niedrig",
+      "rules": {
+        "energy_min": 7
+      },
+      "song": {
+        "genre": "Techno",
+        "main_genre": "Techno",
+        "bpm": 132,
+        "energy": 5
+      },
+      "matches": false
+    },
+    {
+      "name": "Song ohne Energie passt nicht, wenn Energie gefordert",
+      "rules": {
+        "energy_max": 4
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 120
+      },
+      "matches": false
     }
   ]
 }
