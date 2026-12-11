@@ -64,10 +64,14 @@ Tracks/
 
 Im Tab **Sets & Profile** legst du fest, *wie* Gridline deine Songs einsortiert.
 
+<p align="center">
+  <img src="docs/images/profile.png" alt="Gridline – Sets & Profile mit dem Gridline-Profil" width="820">
+</p>
+
 - **Gridline-Profil** (eingebaut): die bekannte Genre-/BPM-Struktur. Lässt sich ansehen, aber nicht ändern –
   mit *Duplizieren & anpassen* wird daraus ein eigenes Profil.
 - **Eigene Profile**: Ordner und Listen mit eigenen Namen und Regeln – Genre (Rekordbox- oder Hauptgenre),
-  BPM von/bis, Tonart (Camelot), Mindestbewertung, Jahr, MyTags. Alle Regeln einer Liste müssen gelten;
+  BPM von/bis, Energie 1–10, Tonart (Camelot), Mindestbewertung, Jahr, MyTags. Alle Regeln einer Liste müssen gelten;
   Listen in einem Ordner erben dessen Regeln. Neben jeder Liste steht live, wie viele Songs passen.
 - **Standard** (★): *Update Tracks* und *Nach Standardprofil sortieren* verwenden dieses Profil.
 - Ein eigenes Profil landet in `Tracks/<Profilname>/`, Songs ohne passende Regel in `Nicht zugeordnet`.
@@ -78,6 +82,10 @@ Im Tab **Sets & Profile** legst du fest, *wie* Gridline deine Songs einsortiert.
   oder um Songs selbst in Phasen-Ordner zu packen.
 
 ### Set-Builder
+
+<p align="center">
+  <img src="docs/images/set-builder.png" alt="Gridline – Set-Builder mit Energiekurve" width="820">
+</p>
 
 Wähle eine Kurve – **Opening** (ruhig ➔ aufbauend), **Peak Time** (hoch, mit Wellen), **Closing**
 (ausklingend) oder **Ganzer Abend** – dazu Länge und optional Filter (z. B. nur Afro House, 120–126 BPM).
@@ -260,7 +268,7 @@ und signiert die App ad hoc.
 .
 ├── *.py                 Rekordbox-Skripte (eigenständig lauffähig)
 ├── tests/               Python-Tests
-├── docs/images/         Logo und Screenshot
+├── docs/images/         Logo und Screenshots
 └── macos/
     ├── Sources/         SwiftUI-App (startet die Skripte, zeigt das Protokoll)
     ├── Tests/           Swift-Tests

@@ -62,7 +62,7 @@ struct ContentView: View {
         GroupBox("Quellordner") {
             HStack {
                 Image(systemName: "folder.fill").foregroundStyle(.secondary)
-                Text(sourceFolder?.path(percentEncoded: false) ?? "Noch kein Ordner gewählt")
+                Text(sourceFolder.map { ($0.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath } ?? "Noch kein Ordner gewählt")
                     .foregroundStyle(sourceFolder == nil ? .secondary : .primary)
                     .lineLimit(2)
                     .truncationMode(.middle)
