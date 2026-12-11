@@ -87,8 +87,10 @@ final class ScriptActionTests: XCTestCase {
         let projectRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        // Hilfsmodule und Werkzeuge nur für die Kommandozeile (fix_genres.py braucht eine eigene Liste)
-        let helperModules: Set = ["genre_config.py", "audio_convert.py", "fix_genres.py"]
+        // Hilfsmodule und Werkzeuge nur für die Kommandozeile (fix_genres.py braucht eine eigene Liste).
+        // sort_rekordbox_playlist.py läuft über sort_by_profile.py, library_snapshot.py über „Sets & Profile“.
+        let helperModules: Set = ["genre_config.py", "audio_convert.py", "fix_genres.py", "profiles.py",
+                                  "sort_rekordbox_playlist.py", "library_snapshot.py"]
         let projectScripts = try FileManager.default.contentsOfDirectory(atPath: projectRoot.path)
             .filter { $0.hasSuffix(".py") && !helperModules.contains($0) }
 

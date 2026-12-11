@@ -15,12 +15,14 @@ struct ScriptAction: Identifiable, Hashable {
     var supportsHotCueOptions = false
     /// Versteht --auslassen (Songs, die unverändert bleiben sollen) und --liste.
     var supportsSongSelection = false
+    /// Immer mitgegebene Argumente (z. B. --profil ID).
+    var fixedArguments: [String] = []
 
     /// Kommandozeilen-Argumente für das Skript (ohne Python und Skriptpfad).
     func arguments(source: URL?, dryRun: Bool, clearNew: Bool,
                    includeExisting: Bool = false, addLastDrop: Bool = false,
                    skippedSongs: [String] = []) -> [String] {
-        var args: [String] = []
+        var args = fixedArguments
         if needsSource, let source { args += ["--quelle", source.path] }
         if dryRun { args.append("--dry-run") }
         if clearNew && supportsClearNew { args.append("--neu-leeren") }
@@ -38,7 +40,7 @@ struct ScriptAction: Identifiable, Hashable {
 extension ScriptAction {
     static let updateTracks = ScriptAction(
         id: "update", title: "Update Tracks",
-        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach Genre/BPM einsortieren. Songs, die schon in Rekordbox sind, werden erkannt und übersprungen. Vorher wird geprüft, ob alle Songs auf dem XDJ-RX3 laufen (32-Bit-WAVs werden in 24-Bit-AIFF umgewandelt). Danach werden nicht analysierte Songs in „Tracks/Nicht analysiert“ gesammelt und die analysierten Songs in „Neu“ bekommen Hot Cues inkl. Last Drop.",
+        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach dem Standardprofil einsortieren (Gridline-Profil: Genre/BPM). Songs, die schon in Rekordbox sind, werden erkannt und übersprungen. Vorher wird geprüft, ob alle Songs auf dem XDJ-RX3 laufen (32-Bit-WAVs werden in 24-Bit-AIFF umgewandelt). Danach werden nicht analysierte Songs in „Tracks/Nicht analysiert“ gesammelt und die analysierten Songs in „Neu“ bekommen Hot Cues inkl. Last Drop.",
         symbol: "arrow.triangle.2.circlepath", script: "update_tracks.py",
         needsSource: true, supportsClearNew: true)
 
@@ -60,6 +62,20 @@ extension ScriptAction {
         summary: "Vor dem USB-Export prüfen, ob alle Songs in „Tracks“ auf dem XDJ-RX3 laufen. 32-Bit- und Hi-Res-Dateien werden in 24-Bit-AIFF umgewandelt (Cues und Analyse bleiben), fehlende oder kaputte Dateien gemeldet.",
         symbol: "checkmark.shield", script: "check_export.py")
 
+    /// Sortiert nach dem Standardprofil (Bereich „Sets & Profile“); Gridline-Profil = Genre & BPM.
+    static let sortByProfile = ScriptAction(
+        id: "sort", title: "Nach Standardprofil sortieren",
+        summary: "„Tracks/All“ nach dem Standardprofil einsortieren (Gridline-Profil: Genre- und BPM-Listen), Neues zusätzlich in „Neu“.",
+        symbol: "music.note.list", script: "sort_by_profile.py", supportsClearNew: true)
+
+    /// Ein bestimmtes Profil anwenden (Bereich „Sets & Profile“), unabhängig vom Standard.
+    static func applyProfile(id: String, name: String) -> ScriptAction {
+        ScriptAction(
+            id: "sort-\(id)", title: "Profil „\(name)“ anwenden",
+            summary: "„Tracks/All“ nach dem Profil „\(name)“ in „Tracks/\(name)“ einsortieren.",
+            symbol: "music.note.list", script: sortByProfile.script, fixedArguments: ["--profil", id])
+    }
+
     /// Alle Einzelfunktionen in sinnvoller Reihenfolge.
     static let all: [ScriptAction] = [
         ScriptAction(
@@ -74,10 +90,7 @@ extension ScriptAction {
             id: "fix", title: "Export-Fehler reparieren",
             summary: "Getarnte AAC-Dateien (.mp3) und fehlende Dateien in Sets reparieren.",
             symbol: "wrench.and.screwdriver", script: "fix_export_files.py"),
-        ScriptAction(
-            id: "sort", title: "Nach Genre & BPM sortieren",
-            summary: "„Tracks/All“ in Genre- und BPM-Listen einsortieren, Neues zusätzlich in „Neu“.",
-            symbol: "music.note.list", script: "sort_rekordbox_playlist.py", supportsClearNew: true),
+        ScriptAction.sortByProfile,
         ScriptAction(
             id: "analysis", title: "Analyse prüfen",
             summary: "Neue und schon einsortierte Songs ohne Rekordbox-Analyse in „Tracks/Nicht analysiert“ sammeln – dort in Rekordbox alle markieren und analysieren.",

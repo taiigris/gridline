@@ -66,7 +66,7 @@ rm -rf "$RESOURCES"/python/lib/python*/{test,idlelib,tkinter,turtledemo,ensurepi
 
 echo "== Selbsttest der eingebetteten Python-Laufzeit"
 PYTHONDONTWRITEBYTECODE=1 "$RESOURCES/python/bin/python3" -I -c \
-    "import sys; sys.path[:0] = ['$RESOURCES/scripts', '$RESOURCES/defaults']; import pyrekordbox, mutagen, audio_convert, import_tracks; print('ok', sys.version.split()[0])"
+    "import sys; sys.path[:0] = ['$RESOURCES/scripts', '$RESOURCES/defaults']; import pyrekordbox, mutagen, audio_convert, import_tracks, profiles, sort_by_profile, library_snapshot; print('ok', sys.version.split()[0])"
 
 echo "== Signieren (ad hoc)"
 find "$RESOURCES/python" -type f \( -name "*.so" -o -name "*.dylib" -o -perm -u+x \) -print0 |

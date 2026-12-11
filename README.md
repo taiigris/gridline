@@ -35,7 +35,7 @@ Beatgrid und Cues. Gridline erledigt den Weg dahin:
 | ⬇️ | **Songs importieren** | Neue Songs aus dem Quellordner in `Tracks/All` aufnehmen – Titel, Künstler, Genre, BPM und Label aus den Tags. Vorhandene Songs werden erkannt |
 | 🌊 | **FLAC ➔ AIFF** | Verlustfrei umwandeln, Cues und Loops bleiben erhalten. Originale ➔ `~/Music/FLAC-Originale` |
 | 🔧 | **Export-Fehler reparieren** | Getarnte AAC-Dateien (`.mp3`) und fehlende Dateien in Sets reparieren |
-| 🎵 | **Nach Genre & BPM sortieren** | Genre-Ordner mit BPM-Listen, neue Songs zusätzlich in `Neu` |
+| 🎵 | **Nach Standardprofil sortieren** | Gridline-Profil: Genre-Ordner mit BPM-Listen – oder dein eigenes Profil (siehe *Sets & Profile*). Neue Songs zusätzlich in `Neu` |
 | 🔍 | **Analyse prüfen** | Neue *und* bereits einsortierte Songs ohne Rekordbox-Analyse in `Tracks/Nicht analysiert` sammeln |
 | 🚩 | **Hot Cues automatisch setzen** | Intro, Drop, Break, Last Drop und Outro aus der Phrasenanalyse – läuft auch in *Update Tracks* |
 | 🔁 | **Hot-Cue-Loops ➔ Memory-Loops** | Loops auf Hot Cues werden zu Memory-Loops mit *Active Loop* – der CDJ läuft beim Abspielen von selbst in den Loop |
@@ -59,6 +59,21 @@ Tracks/
 ├── Trance                 kleines Genre: eine einzige Liste
 └── Sets/
 ```
+
+## Sets & Profile
+
+Im Tab **Sets & Profile** legst du fest, *wie* Gridline deine Songs einsortiert.
+
+- **Gridline-Profil** (eingebaut): die bekannte Genre-/BPM-Struktur. Lässt sich ansehen, aber nicht ändern –
+  mit *Duplizieren & anpassen* wird daraus ein eigenes Profil.
+- **Eigene Profile**: Ordner und Listen mit eigenen Namen und Regeln – Genre (Rekordbox- oder Hauptgenre),
+  BPM von/bis, Tonart (Camelot), Mindestbewertung, Jahr, MyTags. Alle Regeln einer Liste müssen gelten;
+  Listen in einem Ordner erben dessen Regeln. Neben jeder Liste steht live, wie viele Songs passen.
+- **Standard** (★): *Update Tracks* und *Nach Standardprofil sortieren* verwenden dieses Profil.
+- Ein eigenes Profil landet in `Tracks/<Profilname>/`, Songs ohne passende Regel in `Nicht zugeordnet`.
+  Die Genre-Ordner bleiben dabei unverändert. Umbenennen in der App benennt in Rekordbox um; entfernte
+  Ordner bleiben in Rekordbox stehen und werden nur gemeldet.
+- Gespeichert in `~/Library/Application Support/Gridline/profiles.json`.
 
 ## Sicherheit zuerst
 

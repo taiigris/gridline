@@ -46,6 +46,7 @@ from genre_config import (
     UNKNOWN_BPM,
     UNKNOWN_GENRE,
 )
+from profiles import owned_profile_folder_names
 
 # Wird von check_analysis.py gepflegt; steht hier, damit beide Skripte denselben Namen nutzen
 UNANALYSED_PLAYLIST_NAME = "Nicht analysiert"
@@ -92,13 +93,14 @@ def group_by_genre(songs: list) -> dict[str, list]:
     return groups
 
 
-def genres_to_sync(groups: dict[str, list]) -> list[str]:
+def genres_to_sync(groups: dict[str, list], profile_names: set[str] = frozenset()) -> list[str]:
     """Hauptgenres, deren Listen abgeglichen werden – sortiert, ohne reservierte Listennamen.
 
     'Unbekanntes Genre' ist immer dabei: Haben alle Songs daraus inzwischen ein Genre, wird
     die Liste so trotzdem abgeglichen und die Songs fliegen dort raus.
+    profile_names (casefold): Ordner eigener Profile – werden nie als Genre behandelt.
     """
-    reserved = {PLAYLIST_NAME.casefold(), NEW_PLAYLIST_NAME.casefold()}
+    reserved = {PLAYLIST_NAME.casefold(), NEW_PLAYLIST_NAME.casefold()} | set(profile_names)
     names = {genre.casefold(): genre for genre in groups}
     names.setdefault(UNKNOWN_GENRE.casefold(), UNKNOWN_GENRE)
     return sorted((g for key, g in names.items() if key not in reserved), key=str.casefold)
@@ -286,10 +288,10 @@ def sync_new_playlist(db: MasterDatabase, tracks, new_songs: list, clear: bool, 
         db.add_to_playlist(playlist, content)
 
 
-def report_unmanaged(db: MasterDatabase, tracks, genres: list[str]) -> None:
+def report_unmanaged(db: MasterDatabase, tracks, genres: list[str], profile_names: set[str] = frozenset()) -> None:
     """Zeigt Einträge in 'Tracks', die das Skript nicht (mehr) verwaltet – z. B. alte Genre-Listen."""
     other_lists = [PLAYLIST_NAME, NEW_PLAYLIST_NAME, SETS_FOLDER_NAME, UNANALYSED_PLAYLIST_NAME]
-    managed = {name.casefold() for name in genres + other_lists}
+    managed = {name.casefold() for name in genres + other_lists} | set(profile_names)
     unmanaged = [c.Name for c in db.get_playlist(ParentID=tracks.ID).all() if c.Name.casefold() not in managed]
     if unmanaged:
         print(f"\n[i] Nicht vom Skript verwaltet (bleibt unverändert, ggf. selbst löschen): {', '.join(unmanaged)}")
@@ -306,16 +308,17 @@ def backup_database(db: MasterDatabase) -> Path:
 # ==========================================
 # START
 # ==========================================
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Rekordbox: Wiedergabelisten nach Genre und BPM anlegen.")
     parser.add_argument("--dry-run", action="store_true", help="Nur anzeigen, nichts in Rekordbox ändern")
     parser.add_argument("--neu-leeren", action="store_true",
                         help=f"'{NEW_PLAYLIST_NAME}' vorher leeren (danach nur die Songs dieses Laufs)")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def main() -> None:
-    args = parse_args()
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    profile_names = owned_profile_folder_names()
     if not args.dry_run and get_rekordbox_pid():
         sys.exit("Fehler: Rekordbox läuft. Bitte Rekordbox schließen und erneut starten (oder --dry-run nutzen).")
 
@@ -330,7 +333,7 @@ def main() -> None:
             print(f"Backup: {backup_database(db)}\n")
 
         all_ids = {c.ID for c in songs}
-        genres = genres_to_sync(groups)
+        genres = genres_to_sync(groups, profile_names)
         known_genres = [g for g in genres if g.casefold() != UNKNOWN_GENRE.casefold()]
         # Vor dem Einsortieren bestimmen, welche Songs neu in ein Genre kommen
         new_songs = find_new_songs(
@@ -342,7 +345,7 @@ def main() -> None:
         added = sum(
             sync_genre(db, tracks, genre, groups.get(genre, []), all_ids, args.dry_run) for genre in genres
         )
-        report_unmanaged(db, tracks, genres)
+        report_unmanaged(db, tracks, genres, profile_names)
 
         if args.dry_run:
             print(f"\nProbelauf – würde {added} Einträge in Genre-Listen hinzufügen. Nichts wurde geändert.")

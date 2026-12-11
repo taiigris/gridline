@@ -35,25 +35,12 @@ enum HotCueLoopSongList {
         if let problem = AppPaths.missingComponents() { throw LoadError.scriptFailed(problem) }
         try AppPaths.ensureConfig()
         let process = ScriptRunner.pythonProcess(script: ScriptAction.hotCueLoops.script, arguments: ["--liste"])
-        let (status, output, errors) = try await capture(process)
+        let (status, output, errors) = try await PythonCapture.run(process)
         guard status == 0 else {
             let details = String(decoding: errors, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw LoadError.scriptFailed(details.isEmpty ? "Code \(status)" : details)
         }
         return try decode(output)
-    }
-
-    private static func capture(_ process: Process) async throws -> (Int32, Data, Data) {
-        let outPipe = Pipe(), errPipe = Pipe()
-        process.standardOutput = outPipe
-        process.standardError = errPipe
-        try process.run()
-        // Beide Pipes gleichzeitig leeren, sonst blockiert das Skript bei viel Ausgabe.
-        async let output = Task.detached { outPipe.fileHandleForReading.readDataToEndOfFile() }.value
-        async let errors = Task.detached { errPipe.fileHandleForReading.readDataToEndOfFile() }.value
-        let (out, err) = await (output, errors)
-        await Task.detached { process.waitUntilExit() }.value
-        return (process.terminationStatus, out, err)
     }
 }
 

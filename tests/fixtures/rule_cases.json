@@ -1,0 +1,242 @@
+{
+  "_comment": "Gemeinsame Testfälle für den Regel-Abgleich – laufen in Python (tests/test_profiles.py) und Swift (ProfileRulesTests). Beide müssen dasselbe Ergebnis liefern.",
+  "cases": [
+    {
+      "name": "leere Regeln passen auf alles",
+      "rules": {},
+      "song": {
+        "genre": "Techno",
+        "main_genre": "Techno",
+        "bpm": 130
+      },
+      "matches": true
+    },
+    {
+      "name": "Genre passt über das Rekordbox-Genre",
+      "rules": {
+        "genres": [
+          "Latin Tech"
+        ]
+      },
+      "song": {
+        "genre": "Latin Tech",
+        "main_genre": "Tech House",
+        "bpm": 126
+      },
+      "matches": true
+    },
+    {
+      "name": "Genre passt über das Hauptgenre",
+      "rules": {
+        "genres": [
+          "tech house"
+        ]
+      },
+      "song": {
+        "genre": "Latin Tech",
+        "main_genre": "Tech House",
+        "bpm": 126
+      },
+      "matches": true
+    },
+    {
+      "name": "falsches Genre passt nicht",
+      "rules": {
+        "genres": [
+          "Afro House"
+        ]
+      },
+      "song": {
+        "genre": "Techno",
+        "main_genre": "Techno",
+        "bpm": 130
+      },
+      "matches": false
+    },
+    {
+      "name": "BPM-Grenzen sind inklusive",
+      "rules": {
+        "bpm_min": 122,
+        "bpm_max": 126
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 126
+      },
+      "matches": true
+    },
+    {
+      "name": "BPM über dem Maximum",
+      "rules": {
+        "bpm_max": 126
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 127
+      },
+      "matches": false
+    },
+    {
+      "name": "unbekanntes BPM passt nicht, wenn BPM gefordert",
+      "rules": {
+        "bpm_min": 100
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 0
+      },
+      "matches": false
+    },
+    {
+      "name": "Tonart ohne Groß-/Kleinschreibung",
+      "rules": {
+        "keys": [
+          "8a",
+          "9A"
+        ]
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 124,
+        "key": "8A"
+      },
+      "matches": true
+    },
+    {
+      "name": "Song ohne Tonart passt nicht, wenn Tonart gefordert",
+      "rules": {
+        "keys": [
+          "8A"
+        ]
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 124
+      },
+      "matches": false
+    },
+    {
+      "name": "Mindestbewertung erreicht",
+      "rules": {
+        "rating_min": 3
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 124,
+        "rating": 4
+      },
+      "matches": true
+    },
+    {
+      "name": "Mindestbewertung verfehlt",
+      "rules": {
+        "rating_min": 3
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 124,
+        "rating": 2
+      },
+      "matches": false
+    },
+    {
+      "name": "Jahr im Bereich",
+      "rules": {
+        "year_min": 2020,
+        "year_max": 2024
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 124,
+        "year": 2022
+      },
+      "matches": true
+    },
+    {
+      "name": "Song ohne Jahr passt nicht, wenn Jahr gefordert",
+      "rules": {
+        "year_min": 2020
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 124,
+        "year": 0
+      },
+      "matches": false
+    },
+    {
+      "name": "ein passender MyTag reicht",
+      "rules": {
+        "my_tags": [
+          "Main Floor",
+          "Vocal"
+        ]
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 124,
+        "my_tags": [
+          "vocal"
+        ]
+      },
+      "matches": true
+    },
+    {
+      "name": "kein passender MyTag",
+      "rules": {
+        "my_tags": [
+          "Main Floor"
+        ]
+      },
+      "song": {
+        "genre": "House",
+        "main_genre": "House",
+        "bpm": 124,
+        "my_tags": [
+          "Piano"
+        ]
+      },
+      "matches": false
+    },
+    {
+      "name": "alle Bedingungen müssen gelten",
+      "rules": {
+        "genres": [
+          "Tech House"
+        ],
+        "bpm_min": 124,
+        "bpm_max": 128
+      },
+      "song": {
+        "genre": "Tech House",
+        "main_genre": "Tech House",
+        "bpm": 122
+      },
+      "matches": false
+    },
+    {
+      "name": "Groß-/Kleinschreibung wie casefold (ß = ss)",
+      "rules": {
+        "genres": [
+          "STRASSE"
+        ]
+      },
+      "song": {
+        "genre": "Straße",
+        "main_genre": "Straße",
+        "bpm": 124
+      },
+      "matches": true
+    }
+  ]
+}

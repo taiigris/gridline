@@ -15,7 +15,7 @@ struct GridlineApp: App {
 
     var body: some Scene {
         Window("Gridline", id: "main") {
-            ContentView()
+            MainView()
                 .environment(runner)
                 .environment(rekordbox)
         }

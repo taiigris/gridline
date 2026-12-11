@@ -7,7 +7,8 @@ Führt nacheinander aus (Beatport-Stream-Tools sind bewusst nicht dabei):
     3. fix_export_files.py         – getarnte AAC-Dateien (.mp3) und fehlende Dateien reparieren
     4. check_export.py             – prüfen, ob alle Songs in "Tracks" auf dem XDJ-RX3 laufen; 32-Bit-
                                      bzw. Hi-Res-Dateien in 24-Bit-AIFF umwandeln, Rest melden
-    5. sort_rekordbox_playlist.py  – nach Genre/BPM einsortieren, neue Songs zusätzlich in "Neu"
+    5. sort_by_profile.py          – nach dem Standardprofil einsortieren (Gridline: Genre/BPM),
+                                     neue Songs zusätzlich in "Neu"
     6. check_analysis.py           – neue und einsortierte Songs ohne Rekordbox-Analyse
                                      in "Tracks/Nicht analysiert" sammeln
     7. auto_hot_cues.py            – Hot Cues (Intro, Drop, Break, Last Drop, Outro) für die Songs in
@@ -44,7 +45,7 @@ def build_steps(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
         ("FLACs in der Bibliothek in AIFF umwandeln", ["convert_flac_to_aiff.py", *common]),
         ("Dateien reparieren", ["fix_export_files.py", *common]),
         ("Export für den XDJ-RX3 prüfen und beheben", ["check_export.py", *common]),
-        ("Nach Genre und BPM sortieren", ["sort_rekordbox_playlist.py", *sort_options]),
+        ("Nach Standardprofil sortieren", ["sort_by_profile.py", *sort_options]),
         ("Analyse prüfen", ["check_analysis.py", *common]),
         ("Hot Cues setzen (inkl. Last Drop)", ["auto_hot_cues.py", *common, "--last-drop-ergaenzen"]),
     ]
