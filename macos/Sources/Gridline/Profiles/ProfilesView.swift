@@ -10,9 +10,12 @@ struct ProfilesView: View {
     @State private var snapshotError: String?
     @State private var selection: String? = ProfileDocument.gridlineID
     @State private var setBuilder = SetBuilderModel()
+    @State private var sets = SetStore()
+    @State private var setSaveProblem: String?
     /// Seitenleiste immer sichtbar – sonst ist sie nach dem Start manchmal eingeklappt.
     @State private var columns = NavigationSplitViewVisibility.all
     private static let setBuilderID = "__set-builder__"
+    private static let setTagPrefix = "set:"
     /// Nach dem Start eines Laufs ins Protokoll wechseln.
     let onRunStarted: () -> Void
 
@@ -23,6 +26,7 @@ struct ProfilesView: View {
             detail
         }
         .task { await loadSnapshot() }
+        .onChange(of: selection) { old, new in openSelectedSet(previous: old, selected: new) }
     }
 
     // MARK: - Seitenleiste
@@ -31,6 +35,7 @@ struct ProfilesView: View {
         List(selection: $selection) {
             Section("Sets") {
                 row(id: Self.setBuilderID, name: "Set-Builder", symbol: "waveform.path.ecg")
+                ForEach(sets.sets) { setRow($0) }
             }
             Section("Eingebaut") {
                 row(id: ProfileDocument.gridlineID, name: "Gridline-Profil", symbol: "lock.fill")
@@ -71,11 +76,28 @@ struct ProfilesView: View {
         .tag(id)
     }
 
+    private func setRow(_ set: SavedSet) -> some View {
+        HStack {
+            Label(set.content.name, systemImage: "music.note.list").lineLimit(1).help(set.content.name)
+            Spacer(minLength: 4)
+            if set.isChangedSinceTransfer {
+                Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.orange)
+                    .help("Seit der Übertragung nach Rekordbox geändert")
+            } else if set.transfer != nil {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("In Rekordbox übertragen")
+            }
+        }
+        .tag(Self.setTag(set.id))
+        .contextMenu {
+            Button("Löschen …", systemImage: "trash", role: .destructive) { confirmDelete(set) }
+        }
+    }
+
     @ViewBuilder
     private var sidebarFooter: some View {
         VStack(alignment: .leading, spacing: 8) {
             newProfileMenu
-            if let problem = store.loadError ?? store.saveError ?? snapshotError {
+            if let problem = store.loadError ?? store.saveError ?? sets.loadError ?? snapshotError {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange).lineLimit(4)
             }
@@ -95,9 +117,12 @@ struct ProfilesView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if selection == Self.setBuilderID {
-            SetBuilderView(model: setBuilder, snapshot: snapshot, canSave: canApply,
-                           onSave: saveSet, onEnergyChanged: { Task { await loadSnapshot() } })
+        if selection == Self.setBuilderID || selection.flatMap(Self.setID(from:)) != nil {
+            SetBuilderView(model: setBuilder, snapshot: snapshot,
+                           savedSet: setBuilder.savedSetID.flatMap(sets.savedSet(id:)),
+                           saveProblem: setSaveProblem, canTransfer: canApply,
+                           onSaveInGridline: { saveSetInGridline() }, onTransfer: transferSet, onNewSet: newSet,
+                           onEnergyChanged: { Task { await loadSnapshot() } })
         } else if selection == ProfileDocument.gridlineID || selection == nil {
             GridlineProfileView(info: snapshot?.gridline, songs: snapshot?.songs ?? [],
                                 isDefault: store.isDefault(ProfileDocument.gridlineID),
@@ -146,9 +171,111 @@ struct ProfilesView: View {
         onRunStarted()
     }
 
-    private func saveSet(name: String, songIDs: [String], dryRun: Bool) {
-        runner.run(.saveSet(name: name, songIDs: songIDs), source: nil, dryRun: dryRun, clearNew: false)
-        onRunStarted()
+    // MARK: - Sets
+
+    private static func setTag(_ id: UUID) -> String { setTagPrefix + id.uuidString }
+
+    private static func setID(from tag: String) -> UUID? {
+        tag.hasPrefix(setTagPrefix) ? UUID(uuidString: String(tag.dropFirst(setTagPrefix.count))) : nil
+    }
+
+    /// Ein gespeichertes Set in der Seitenleiste gewählt: im Set-Builder öffnen.
+    private func openSelectedSet(previous: String?, selected: String?) {
+        guard let id = selected.flatMap(Self.setID(from:)), id != setBuilder.savedSetID,
+              let saved = sets.savedSet(id: id) else { return }
+        guard confirmDiscardingChanges() else {
+            selection = previous
+            return
+        }
+        setBuilder.load(saved)
+        setSaveProblem = nil
+    }
+
+    private func newSet() {
+        guard confirmDiscardingChanges() else { return }
+        setBuilder.startNewSet()
+        setSaveProblem = nil
+        selection = Self.setBuilderID
+    }
+
+    /// Speichert das offene Set in Gridline. nil = nicht gespeichert (Grund in `setSaveProblem`).
+    @discardableResult
+    private func saveSetInGridline() -> SavedSet? {
+        switch sets.save(setBuilder.content, id: setBuilder.savedSetID) {
+        case .success(let saved):
+            setBuilder.markSaved(saved)
+            setSaveProblem = nil
+            selection = Self.setTag(saved.id)
+            return saved
+        case .failure(let error):
+            setSaveProblem = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Nach Rekordbox übertragen – vorher immer in Gridline speichern (außer beim Probelauf).
+    /// Die Übertragung wird nur vermerkt, wenn genau dieser Lauf erfolgreich war.
+    private func transferSet(dryRun: Bool) {
+        if dryRun {
+            if runner.run(.saveSet(name: setBuilder.name, songIDs: setBuilder.entries.map(\.song.id)),
+                          source: nil, dryRun: true, clearNew: false) {
+                onRunStarted()
+            }
+            return
+        }
+        let current = setBuilder.savedSetID.flatMap(sets.savedSet(id:))
+        guard let saved = setBuilder.hasUnsavedChanges || current == nil ? saveSetInGridline() : current,
+              confirmTransferAgain(saved) else { return }
+        let name = saved.content.name
+        let songIDs = saved.content.entries.map(\.song.id)
+        let store = sets
+        let started = runner.run(.saveSet(name: name, songIDs: songIDs), source: nil, dryRun: false, clearNew: false) { result in
+            guard case .success = result else { return }
+            if case .failure(let error) = store.markTransferred(id: saved.id, name: name, songIDs: songIDs) {
+                setSaveProblem = "In Rekordbox angelegt, aber nicht in Gridline vermerkt: \(error.localizedDescription)"
+            }
+        }
+        if started { onRunStarted() }
+    }
+
+    /// Unter diesem Namen schon übertragen: Rekordbox überschreibt keine vorhandene Liste.
+    private func confirmTransferAgain(_ set: SavedSet) -> Bool {
+        guard let transfer = set.transfer, transfer.name.caseFolded == set.content.name.caseFolded else { return true }
+        let alert = NSAlert()
+        alert.messageText = "„\(set.content.name)“ ist schon in Rekordbox."
+        alert.informativeText = "Gridline überschreibt keine vorhandene Liste. Benenne das Set um, um es als neue Liste "
+            + "zu übertragen – oder lösche „Tracks/Sets/\(transfer.name)“ vorher in Rekordbox."
+        alert.addButton(withTitle: "Trotzdem übertragen")
+        alert.addButton(withTitle: "Abbrechen")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func confirmDiscardingChanges() -> Bool {
+        guard setBuilder.hasUnsavedChanges else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Änderungen an „\(setBuilder.name)“ verwerfen?"
+        alert.informativeText = "Das Set ist nicht in Gridline gespeichert."
+        alert.addButton(withTitle: "Verwerfen")
+        alert.addButton(withTitle: "Abbrechen")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func confirmDelete(_ set: SavedSet) {
+        let alert = NSAlert()
+        alert.messageText = "Set „\(set.content.name)“ löschen?"
+        alert.informativeText = "Das Set wird nur in Gridline gelöscht."
+            + (set.transfer != nil ? " „Tracks/Sets/\(set.transfer?.name ?? "")“ in Rekordbox bleibt erhalten." : "")
+        alert.addButton(withTitle: "Löschen")
+        alert.addButton(withTitle: "Abbrechen")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if case .failure(let error) = sets.delete(id: set.id) {
+            setSaveProblem = error.localizedDescription
+            return
+        }
+        if setBuilder.savedSetID == set.id {
+            setBuilder.startNewSet()
+            selection = Self.setBuilderID
+        }
     }
 
     private func confirmDelete(_ profile: SetProfile) {

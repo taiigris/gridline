@@ -15,16 +15,22 @@ final class ScriptRunner {
     }
 
     private var process: Process?
+    /// Rückmeldung an den, der diesen Lauf gestartet hat
+    private var completion: ((Result) -> Void)?
     private var pending = Data()
 
     var isRunning: Bool { runningAction != nil }
 
+    /// false = nicht gestartet (läuft schon etwas, oder Start fehlgeschlagen – dann kommt `onFinish` mit dem Fehler).
+    @discardableResult
     func run(_ action: ScriptAction, source: URL?, dryRun: Bool, clearNew: Bool,
-             includeExisting: Bool = false, addLastDrop: Bool = false, skippedSongs: [String] = []) {
-        guard !isRunning else { return }
+             includeExisting: Bool = false, addLastDrop: Bool = false, skippedSongs: [String] = [],
+             onFinish: ((Result) -> Void)? = nil) -> Bool {
+        guard !isRunning else { return false }
+        completion = onFinish
         if let problem = AppPaths.missingComponents() {
             finish(action, result: .failure(problem))
-            return
+            return false
         }
         do {
             switch try AppPaths.ensureConfig() {
@@ -39,7 +45,7 @@ final class ScriptRunner {
             }
         } catch {
             finish(action, result: .failure("Einstellungen konnten nicht angelegt werden: \(error.localizedDescription)"))
-            return
+            return false
         }
 
         let arguments = action.arguments(source: source, dryRun: dryRun, clearNew: clearNew,
@@ -64,7 +70,9 @@ final class ScriptRunner {
             self.process = process
         } catch {
             finish(action, result: .failure("Start fehlgeschlagen: \(error.localizedDescription)"))
+            return false
         }
+        return true
     }
 
     /// Bricht ab wie Strg+C: das Skript räumt auf (Datenbank schließen), gespeicherte Songs bleiben.
@@ -137,6 +145,9 @@ final class ScriptRunner {
         }
         lastResult = result
         runningAction = nil
+        let done = completion
+        completion = nil
+        done?(result)
     }
 }
 

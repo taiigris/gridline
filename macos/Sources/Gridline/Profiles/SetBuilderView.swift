@@ -1,15 +1,23 @@
 import Charts
 import SwiftUI
 
-/// Set-Builder: Kurve wählen, Songs vorschlagen lassen, anpassen und als Set in Rekordbox speichern.
+/// Set-Builder: Kurve wählen, Songs vorschlagen lassen, vorhören, Übergänge testen,
+/// in Gridline speichern und nach Rekordbox übertragen.
 struct SetBuilderView: View {
     @Bindable var model: SetBuilderModel
     let snapshot: LibrarySnapshot?
-    let canSave: (Bool) -> Bool
-    let onSave: (String, [String], Bool) -> Void
+    /// Das offene Set, wie es in Gridline gespeichert ist (nil = noch nie gespeichert)
+    let savedSet: SavedSet?
+    let saveProblem: String?
+    /// Darf jetzt übertragen werden? (Parameter: Probelauf)
+    let canTransfer: (Bool) -> Bool
+    let onSaveInGridline: () -> Void
+    let onTransfer: (Bool) -> Void
+    let onNewSet: () -> Void
     let onEnergyChanged: () -> Void
 
     @State private var showsFilter = false
+    @State private var player = PreviewPlayer()
 
     var body: some View {
         HSplitView {
@@ -17,6 +25,8 @@ struct SetBuilderView: View {
             result.frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onDisappear { player.stop() }
+        .onChange(of: model.generation) { player.stop() }
     }
 
     // MARK: - Einstellungen
@@ -24,7 +34,12 @@ struct SetBuilderView: View {
     private var settings: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Label("Set-Builder", systemImage: "waveform.path.ecg").font(.largeTitle.bold())
+                HStack(alignment: .firstTextBaseline) {
+                    Label("Set-Builder", systemImage: "waveform.path.ecg").font(.largeTitle.bold())
+                    Spacer()
+                    Button("Neues Set", systemImage: "plus", action: onNewSet)
+                        .help("Leeres Set beginnen – ungespeicherte Änderungen werden vorher abgefragt")
+                }
                 Text("Gridline sucht Songs, die der Energiekurve folgen – mit harmonischen Übergängen (Camelot) und sanften Tempo-Wechseln.")
                     .foregroundStyle(.secondary)
 
@@ -120,19 +135,27 @@ struct SetBuilderView: View {
         } else {
             VStack(spacing: 0) {
                 EnergyChart(entries: model.entries).frame(height: 160).padding([.horizontal, .top], 16)
-                Text("Ziehen zum Umsortieren · 🔒 bleibt beim Neu-Vorschlagen · ⋯ für mehr")
+                Text("▶︎ vorhören & vorspulen · Drop Switch/In/Out wählen, 🎧 mixt automatisch (Farbe = wie gut es passt) · ⇄ Alternativen · 🔒 bleibt · ziehen zum Umsortieren")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2).padding(.horizontal, 16).padding(.top, 4)
-                if let error = model.error {
+                if let error = model.error ?? player.error ?? saveProblem {
                     Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).padding(8)
+                }
+                if let mix = player.mix {
+                    TransitionPanel(state: mix, onStyle: { changeMixStyle($0, for: mix) },
+                                    onSeek: player.seekMix, onStop: player.stop)
+                } else if let progress = player.songProgress {
+                    SongPreviewBar(label: player.label, progress: progress, onSeek: player.seekSong, onStop: player.stop)
                 }
                 List {
                     ForEach(Array(model.entries.enumerated()), id: \.element.id) { index, entry in
                         SetEntryRow(index: index, entry: entry,
                                     previous: index > 0 ? model.entries[index - 1].song : nil,
+                                    player: player,
                                     onLock: { model.toggleLock(entry.id) },
                                     onReplace: { model.replace(entry.id, with: $0) },
                                     onRemove: { model.remove(entry.id) },
-                                    onEnergy: { setEnergy($0, for: entry.song) })
+                                    onEnergy: { setEnergy($0, for: entry.song) },
+                                    onMixStyle: { changeMixStyle($0, entryID: entry.id) })
                     }
                     .onMove(perform: model.move)
                 }
@@ -145,6 +168,21 @@ struct SetBuilderView: View {
         }
     }
 
+    /// Übergangsart für einen Platz ändern; läuft genau dieser Übergang, wird er in der neuen Art neu gestartet.
+    private func changeMixStyle(_ style: MixStyle, entryID: String) {
+        model.setMixStyle(style, for: entryID)
+        guard let mix = player.mix, mix.incomingID == entryID else { return }
+        changeMixStyle(style, for: mix)
+    }
+
+    private func changeMixStyle(_ style: MixStyle, for mix: MixState) {
+        model.setMixStyle(style, for: mix.incomingID)
+        let songs = model.entries.map(\.song) + model.entries.flatMap(\.alternatives)
+        guard let from = songs.first(where: { $0.id == mix.outgoingID }),
+              let to = songs.first(where: { $0.id == mix.incomingID }) else { return }
+        player.toggleMix(from: from, to: to, style: style)
+    }
+
     private var saveBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -153,29 +191,48 @@ struct SetBuilderView: View {
                 if let pool = model.poolSize {
                     Text("aus \(pool) passenden").font(.caption).foregroundStyle(.secondary)
                 }
+                Spacer()
+                saveStatus.font(.caption).lineLimit(1)
             }
             HStack {
                 TextField("Set-Name", text: $model.name).textFieldStyle(.roundedBorder)
-                Button("Probelauf", systemImage: "eye") { save(dryRun: true) }
-                    .labelStyle(.iconOnly)
-                    .help("Probelauf: zeigt im Protokoll, was gespeichert würde")
-                    .disabled(!canSave(true) || isNameEmpty)
-                Button("Speichern", systemImage: "square.and.arrow.down.on.square") { save(dryRun: false) }
+                Button("In Gridline speichern", systemImage: "tray.and.arrow.down", action: onSaveInGridline)
                     .buttonStyle(.borderedProminent)
                     .fixedSize()
-                    .disabled(!canSave(false) || isNameEmpty)
-                    .help("Legt „Tracks/Sets/\(model.name)“ in Rekordbox an – Rekordbox muss geschlossen sein. Vorher wird ein Backup angelegt.")
+                    .disabled(isNameEmpty || !model.hasUnsavedChanges)
+                    .keyboardShortcut("s", modifiers: .command)
+                    .help("Speichert das Set in Gridline (⌘S) – Rekordbox bleibt unverändert")
+                Button("Probelauf", systemImage: "eye") { onTransfer(true) }
+                    .labelStyle(.iconOnly)
+                    .help("Probelauf: zeigt im Protokoll, was nach Rekordbox übertragen würde")
+                    .disabled(!canTransfer(true) || isNameEmpty)
+                Button("Nach Rekordbox", systemImage: "arrow.up.right.square") { onTransfer(false) }
+                    .fixedSize()
+                    .disabled(!canTransfer(false) || isNameEmpty)
+                    .help("Speichert zuerst in Gridline, dann „Tracks/Sets/\(model.name)“ in Rekordbox anlegen – Rekordbox muss geschlossen sein. Vorher wird ein Backup angelegt.")
             }
         }
         .padding(12)
         .background(.bar)
     }
 
-    private var isNameEmpty: Bool { model.name.trimmingCharacters(in: .whitespaces).isEmpty }
-
-    private func save(dryRun: Bool) {
-        onSave(model.name, model.entries.map(\.song.id), dryRun)
+    @ViewBuilder
+    private var saveStatus: some View {
+        if model.hasUnsavedChanges {
+            Label("Nicht gespeichert", systemImage: "circle.fill").foregroundStyle(.orange)
+        } else if let transfer = savedSet?.transfer {
+            if savedSet?.isChangedSinceTransfer == true {
+                Label("Seit der Übertragung geändert", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(.orange)
+            } else {
+                Label("In Rekordbox seit \(transfer.date.formatted(date: .abbreviated, time: .shortened))",
+                      systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            }
+        } else if savedSet != nil {
+            Label("In Gridline gespeichert", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+        }
     }
+
+    private var isNameEmpty: Bool { model.name.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private func setEnergy(_ energy: Int?, for song: SetSong) {
         do {
@@ -237,92 +294,5 @@ private struct EnergyChart: View {
         .chartYScale(domain: 0...10.5)
         .chartYAxisLabel("Energie")
         .chartXAxisLabel("Song")
-    }
-}
-
-/// Eine Zeile im Set: Platz, Energie, Song, Übergang, Aktionen.
-private struct SetEntryRow: View {
-    let index: Int
-    let entry: SetEntry
-    let previous: SetSong?
-    let onLock: () -> Void
-    let onReplace: (SetSong) -> Void
-    let onRemove: () -> Void
-    let onEnergy: (Int?) -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Text("\(index + 1)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 22, alignment: .trailing)
-            Button(action: onLock) {
-                Image(systemName: entry.isLocked ? "lock.fill" : "lock.open").foregroundStyle(entry.isLocked ? .orange : .secondary)
-            }
-            .buttonStyle(.plain)
-            .help(entry.isLocked ? "Gesperrt – bleibt beim Neu-Vorschlagen an diesem Platz" : "Sperren")
-            EnergyBadge(energy: entry.song.energy,
-                        source: "\(entry.song.energySource), Bibliothek: \(entry.song.absoluteEnergy)")
-            VStack(alignment: .leading, spacing: 1) {
-                Text(entry.song.title).lineLimit(2)
-                if !entry.song.artist.isEmpty {
-                    Text(entry.song.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help([entry.song.artist, entry.song.title].filter { !$0.isEmpty }.joined(separator: " – "))
-            transition
-            VStack(alignment: .trailing, spacing: 1) {
-                Text("\(entry.song.bpm)").font(.callout.monospacedDigit())
-                Text(entry.song.key.isEmpty ? "–" : entry.song.key).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            .frame(width: 34, alignment: .trailing)
-            actions
-        }
-        .padding(.vertical, 2)
-    }
-
-    @ViewBuilder
-    private var transition: some View {
-        if let previous {
-            let delta = entry.song.bpm - previous.bpm
-            let match = Camelot.match(previous.key, entry.song.key)
-            HStack(spacing: 4) {
-                Image(systemName: match == .perfect ? "checkmark.circle.fill" : match == .boost ? "arrow.up.circle.fill"
-                      : match == .clash ? "exclamationmark.circle.fill" : "questionmark.circle")
-                    .foregroundStyle(match == .perfect ? .green : match == .boost ? .yellow : match == .clash ? .red : .secondary)
-                    .help(match == .perfect ? "Harmonischer Übergang" : match == .boost ? "Energie-Sprung (+2 im Camelot-Rad)"
-                          : match == .clash ? "Tonarten passen nicht gut" : "Tonart unbekannt")
-                if delta != 0 {
-                    Text(delta > 0 ? "+\(delta)" : "\(delta)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(abs(delta) > 6 ? .red : .secondary)
-                        .help("BPM-Änderung zum vorherigen Song")
-                }
-            }
-            .frame(width: 50, alignment: .trailing)
-        }
-    }
-
-    private var actions: some View {
-        Menu {
-            Section("Ersetzen durch") {
-                ForEach(entry.alternatives) { song in
-                    Button("\(song.artist) – \(song.title)  ·  E\(Int(song.energy.rounded()))  \(song.key)  \(song.bpm)") {
-                        onReplace(song)
-                    }
-                }
-            }
-            Menu("Energie korrigieren (Bibliothek 1–10)") {
-                ForEach((1...10).reversed(), id: \.self) { level in
-                    Button("\(level)") { onEnergy(level) }
-                }
-                Divider()
-                Button("Automatisch") { onEnergy(nil) }
-            }
-            Divider()
-            Button("Aus dem Set entfernen", systemImage: "trash", role: .destructive, action: onRemove)
-        } label: {
-            Image(systemName: "ellipsis.circle")
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
     }
 }

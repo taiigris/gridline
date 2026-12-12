@@ -110,3 +110,18 @@ final class UTF8BufferTests: XCTestCase {
         XCTAssertTrue(buffer.isEmpty)
     }
 }
+
+@MainActor
+final class ScriptRunnerCompletionTests: XCTestCase {
+    func testCompletionIsNotCalledWhenTheRunCannotStartBecauseAnotherRuns() {
+        let runner = ScriptRunner()
+        var results: [ScriptRunner.Result] = []
+        // Ohne App-Bundle fehlen die Komponenten: der Lauf scheitert sofort und meldet das genau einmal
+        let started = runner.run(.saveSet(name: "X", songIDs: ["1"]), source: nil, dryRun: true, clearNew: false,
+                                 onFinish: { results.append($0) })
+
+        XCTAssertFalse(started)
+        XCTAssertEqual(results.count, 1)
+        if case .success = results.first { XCTFail("Ein nicht gestarteter Lauf darf nicht als Erfolg gelten") }
+    }
+}

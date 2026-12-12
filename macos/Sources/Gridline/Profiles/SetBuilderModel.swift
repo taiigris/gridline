@@ -13,6 +13,23 @@ struct SetSong: Codable, Equatable, Hashable, Identifiable {
     let energy: Double
     let absoluteEnergy: Int
     let energySource: String
+    /// Datei zum Vorhören (leer bei Streams)
+    var path: String? = nil
+    /// Vorhören ab (Drop), Einmischen ab (Intro) und Ausmischen ab (Outro), aus den Hot Cues
+    var previewMs: Int? = nil
+    var mixInMs: Int? = nil
+    var mixOutMs: Int? = nil
+    /// Exaktes Tempo aus dem Beatgrid (BPM oben ist gerundet)
+    var bpmExact: Double? = nil
+    var dropMs: Int? = nil
+    var lastDropMs: Int? = nil
+    /// Zeitpunkte liegen auf Taktanfängen des Beatgrids
+    var onGrid: Bool? = nil
+    /// Hot Cue „Break“ (Breakdown) – für den Breakdown-Blend
+    var breakMs: Int? = nil
+
+    /// Tempo zum Angleichen: exakt, wenn bekannt
+    var tempo: Double { bpmExact.flatMap { $0 > 0 ? $0 : nil } ?? Double(bpm) }
 }
 
 struct SetSlot: Decodable, Equatable {
@@ -28,15 +45,17 @@ struct SetPlanResult: Decodable, Equatable {
 }
 
 /// Ein Platz im Set, wie er gerade in der App steht (nach Tauschen/Verschieben).
-struct SetEntry: Equatable, Identifiable {
+struct SetEntry: Codable, Equatable, Identifiable {
     var song: SetSong
     var target: Double
     var alternatives: [SetSong]
     var isLocked = false
+    /// Übergang vom vorherigen Song in diesen (nil = Standard)
+    var mixStyle: MixStyle? = nil
     var id: String { song.id }
 }
 
-enum SetCurve: String, CaseIterable, Identifiable {
+enum SetCurve: String, CaseIterable, Codable, Identifiable {
     case opening, peak, closing, full
 
     var id: String { rawValue }
@@ -94,8 +113,58 @@ final class SetBuilderModel {
     private(set) var poolSize: Int?
     private(set) var isPlanning = false
     private(set) var error: String?
+    /// Das in Gridline gespeicherte Set, das gerade offen ist (nil = neues Set)
+    private(set) var savedSetID: UUID?
+    /// Stand beim letzten Speichern/Öffnen – zum Erkennen ungespeicherter Änderungen
+    private(set) var savedContent: SetContent?
+    /// Zählt hoch, wenn ein anderes Set geöffnet wird – ein noch laufender Vorschlag wird dann verworfen
+    private(set) var generation = 0
 
     var totalSeconds: Int { entries.reduce(0) { $0 + $1.song.length } }
+
+    var content: SetContent {
+        SetContent(name: name, curve: curve, minutes: minutes, minutesPerTrack: minutesPerTrack, rules: rules,
+                   entries: entries)
+    }
+
+    var hasUnsavedChanges: Bool {
+        guard let savedContent else { return !entries.isEmpty }
+        return content != savedContent
+    }
+
+    /// Öffnet ein gespeichertes Set.
+    func load(_ set: SavedSet) {
+        apply(set.content)
+        savedSetID = set.id
+        savedContent = set.content
+    }
+
+    /// Nach dem Speichern: das Set gilt als gespeichert (Name wie gespeichert, vereinheitlicht).
+    func markSaved(_ set: SavedSet) {
+        name = set.content.name
+        savedSetID = set.id
+        savedContent = set.content
+    }
+
+    func startNewSet() {
+        apply(SetContent(name: "Neues Set", curve: .full, minutes: 90, minutesPerTrack: 5, rules: ProfileRules(),
+                         entries: []))
+        savedSetID = nil
+        savedContent = nil
+    }
+
+    private func apply(_ content: SetContent) {
+        generation += 1
+        name = content.name
+        curve = content.curve
+        minutes = content.minutes
+        minutesPerTrack = content.minutesPerTrack
+        rules = content.rules
+        entries = content.entries
+        excluded = []
+        poolSize = nil
+        error = nil
+    }
 
     struct Request: Encodable {
         let curve: String
@@ -114,18 +183,28 @@ final class SetBuilderModel {
             .filter { $0.element.isLocked }.map { (String($0.offset), $0.element.song.id) })
         let request = Request(curve: curve.rawValue, minutes: minutes, minutesPerTrack: minutesPerTrack,
                               rules: rules, locked: locked, excluded: excluded.sorted())
+        let startedFor = generation
         do {
             let result = try await SetPlanner.plan(request)
+            // Inzwischen ein anderes Set geöffnet: Vorschlag gehört nicht mehr dazu
+            guard generation == startedFor else { return }
             let lockedIDs = Set(locked.values)
-            entries = result.slots.map {
-                SetEntry(song: $0.song, target: $0.target, alternatives: $0.alternatives,
-                         isLocked: lockedIDs.contains($0.song.id))
+            // Gewählte Übergangsarten bleiben an ihrem Platz
+            let styles = entries.map(\.mixStyle)
+            entries = result.slots.enumerated().map { index, slot in
+                SetEntry(song: slot.song, target: slot.target, alternatives: slot.alternatives,
+                         isLocked: lockedIDs.contains(slot.song.id),
+                         mixStyle: index < styles.count ? styles[index] : nil)
             }
             poolSize = result.poolSize
             error = result.slots.isEmpty ? "Keine passenden Songs mit Energie – Filter lockern?" : nil
         } catch {
-            self.error = error.localizedDescription
+            if generation == startedFor { self.error = error.localizedDescription }
         }
+    }
+
+    func setMixStyle(_ style: MixStyle, for id: String) {
+        entries = entries.map { var e = $0; if e.id == id { e.mixStyle = style }; return e }
     }
 
     func toggleLock(_ id: String) {

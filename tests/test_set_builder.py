@@ -4,8 +4,17 @@ from set_builder import (
     CURVES,
     Candidate,
     PlanRequest,
+    BeatGrid,
+    PreviewPoints,
+    break_point,
+    drop_points,
+    on_beat_grid,
+    song_json,
+    snap_to_downbeat,
     key_cost,
+    plan_json,
     plan_set,
+    preview_points,
     relative_energies,
     slot_count,
     target_curve,
@@ -134,6 +143,93 @@ class PlanSetTests(unittest.TestCase):
 
     def test_empty_pool_gives_empty_plan(self):
         self.assertEqual(plan_set([], PlanRequest(curve="peak", slots=5)), [])
+
+
+class PreviewPointsTests(unittest.TestCase):
+    def test_starts_at_the_drop_mixes_in_at_the_intro_and_out_at_the_outro(self):
+        cues = [("Intro", 4_000), ("Last Drop", 200_000), ("Drop", 64_000), ("Outro", 280_000)]
+        self.assertEqual(preview_points(cues, length_s=320), PreviewPoints(64_000, 4_000, 280_000))
+
+    def test_start_cue_counts_as_mix_in(self):
+        self.assertEqual(preview_points([("Start", 1_500)], length_s=300).mix_in_ms, 1_500)
+
+    def test_last_drop_is_used_without_drop(self):
+        self.assertEqual(preview_points([("Last Drop", 150_000)], length_s=300).preview_ms, 150_000)
+
+    def test_unnamed_cue_after_the_intro_is_used(self):
+        # A liegt ganz am Anfang (zählt nicht), B ist der erste Cue im Song
+        self.assertEqual(preview_points([("", 0), ("", 90_000), ("", 45_000)], length_s=300).preview_ms, 45_000)
+
+    def test_without_cues_uses_a_third_the_start_and_thirty_seconds_before_the_end(self):
+        self.assertEqual(preview_points([], length_s=300), PreviewPoints(100_000, 0, 270_000))
+
+    def test_cues_outside_the_song_are_ignored(self):
+        self.assertEqual(preview_points([("Drop", 900_000)], length_s=300).preview_ms, 100_000)
+
+    def test_short_or_unknown_length_never_goes_negative(self):
+        self.assertEqual(preview_points([], length_s=20), PreviewPoints(6_666, 0, 0))
+        self.assertEqual(preview_points([("Drop", 30_000)], length_s=0), PreviewPoints(30_000, 0, 0))
+
+
+class DropPointsTests(unittest.TestCase):
+    def test_drop_and_last_drop_fall_back_to_each_other(self):
+        self.assertEqual(drop_points([("Drop", 30_000), ("Last Drop", 200_000)]), (30_000, 200_000))
+        self.assertEqual(drop_points([("Drop", 30_000)]), (30_000, 30_000))
+        self.assertEqual(drop_points([("Last Drop", 200_000)]), (200_000, 200_000))
+        self.assertEqual(drop_points([("Intro", 0)]), (None, None))
+
+    def test_break_cue_is_read_and_moves_onto_the_grid(self):
+        self.assertEqual(break_point([("Drop", 30_000), ("Break", 90_000)]), 90_000)
+        self.assertIsNone(break_point([("Drop", 30_000)]))
+        song = Candidate(id="1", energy=5, break_ms=3_700)
+        self.assertEqual(on_beat_grid(song, BeatGridTests.GRID).break_ms, 3_779)
+        self.assertEqual(song_json(song)["break_ms"], 3_700)
+
+
+class BeatGridTests(unittest.TestCase):
+    GRID = BeatGrid(downbeats_ms=(1_889, 3_779, 5_669, 7_559), bpm=127.0)
+
+    def test_snaps_to_the_nearest_bar_start(self):
+        self.assertEqual(snap_to_downbeat(472, self.GRID), 1_889)     # Intro auf Schlag 2 -> nächster Takt
+        self.assertEqual(snap_to_downbeat(3_700, self.GRID), 3_779)
+        self.assertEqual(snap_to_downbeat(99_000, self.GRID), 7_559)
+
+    def test_song_points_move_onto_the_grid_and_get_the_exact_tempo(self):
+        song = Candidate(id="1", energy=5, bpm=127, preview_ms=3_700, mix_in_ms=472, mix_out_ms=7_500,
+                         drop_ms=3_779, last_drop_ms=5_600)
+
+        aligned = on_beat_grid(song, self.GRID)
+
+        self.assertEqual((aligned.preview_ms, aligned.mix_in_ms, aligned.mix_out_ms), (3_779, 1_889, 7_559))
+        self.assertEqual((aligned.drop_ms, aligned.last_drop_ms), (3_779, 5_669))
+        self.assertEqual(aligned.bpm_exact, 127.0)
+        self.assertTrue(aligned.on_grid)
+
+    def test_cues_far_from_any_downbeat_stay_and_mark_the_song_off_grid(self):
+        # Beatgrid deckt nur den Anfang ab: Drop bei 3:00 darf nicht auf 0:07 springen
+        song = Candidate(id="1", energy=5, preview_ms=180_000, mix_in_ms=1_900, drop_ms=180_000)
+
+        aligned = on_beat_grid(song, self.GRID)
+
+        self.assertEqual(aligned.drop_ms, 180_000)
+        self.assertEqual(aligned.mix_in_ms, 1_889)
+        self.assertFalse(aligned.on_grid)
+
+    def test_without_grid_nothing_changes(self):
+        song = Candidate(id="1", energy=5, preview_ms=3_700)
+        self.assertEqual(on_beat_grid(song, None), song)
+
+
+class PlanJsonTests(unittest.TestCase):
+    def test_songs_carry_file_and_preview_points(self):
+        song = Candidate(id="1", energy=5, path="/Music/a.aiff", preview_ms=64_000, mix_in_ms=4_000, mix_out_ms=280_000,
+                         bpm_exact=126.5, drop_ms=64_000, last_drop_ms=200_000, on_grid=True)
+        slot = plan_set([song, cand("2", 5)], PlanRequest(curve="flat", slots=1, locked={0: "1"}))
+        data = plan_json(slot, pool_size=2)["slots"][0]["song"]
+        self.assertEqual((data["path"], data["preview_ms"], data["mix_in_ms"], data["mix_out_ms"]),
+                         ("/Music/a.aiff", 64_000, 4_000, 280_000))
+        self.assertEqual((data["bpm_exact"], data["drop_ms"], data["last_drop_ms"], data["on_grid"]),
+                         (126.5, 64_000, 200_000, True))
 
 
 if __name__ == "__main__":

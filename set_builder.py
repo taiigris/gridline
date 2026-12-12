@@ -7,20 +7,29 @@ Die Energie ist relativ zu den Songs, die zum Filter passen (1 = ruhigster, 10 =
 passender Song) – so hat auch ein reines Afro-House-Set eine echte Kurve. Bei der Auswahl zählen:
 Abstand zur Zielenergie, harmonischer Übergang (Camelot) und sanfte Tempo-Wechsel.
 
+Zum Vorhören und Mixen bekommt jeder Song seinen Dateipfad, das exakte Tempo und Zeitpunkte aus den
+Hot Cues (Drop, Last Drop, Intro, Outro). Mit Beatgrid liegen alle Zeitpunkte auf Taktanfängen, damit
+die App zwei Songs taktgenau übereinanderlegen kann.
+
 Befehle (die App ruft sie auf):
     python set_builder.py vorschlag --anfrage anfrage.json        # liest nur, Ausgabe: eine JSON-Zeile
     python set_builder.py speichern --name "Club Opening" --songs ID ID … [--dry-run]
           -> legt die Wiedergabeliste "Tracks/Sets/<Name>" in dieser Reihenfolge an
 """
 import argparse
+import bisect
 import json
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import NamedTuple
 
 from pyrekordbox import MasterDatabase
+from pyrekordbox.masterdb import models
 from pyrekordbox.utils import get_rekordbox_pid
 
+from auto_hot_cues import HOT_CUE_SLOTS, LAST_DROP
+from check_analysis import is_local_file
 from energy import load_energies
 from genre_config import FOLDER_NAME, PLAYLIST_NAME, SETS_FOLDER_NAME
 from profiles import ProfileError, Rules, rules_match
@@ -43,6 +52,14 @@ ALTERNATIVES = 5
 ENERGY_WEIGHT = 2.0
 BPM_FREE, BPM_SMALL, BPM_STEP_COST, BPM_JUMP_COST = 2, 6, 0.4, 0.8
 KEY_PERFECT, KEY_BOOST, KEY_UNKNOWN, KEY_CLASH = 0.0, 1.0, 1.0, 2.5
+# Vorhören: Hot-Cue-Namen (von auto_hot_cues) in dieser Reihenfolge, sonst Anteile der Songlänge
+PREVIEW_CUES = ("Drop", LAST_DROP)
+MIX_OUT_CUE = "Outro"
+BREAK_CUE = "Break"
+MIX_IN_CUES = ("Intro", "Start")
+PREVIEW_SKIP_SHARE = 0.1        # Cues im ersten Zehntel (Intro) zählen nicht als Vorhör-Start
+PREVIEW_FALLBACK_SHARE = 1 / 3
+MIX_OUT_BEFORE_END_MS = 30_000
 
 
 @dataclass(frozen=True)
@@ -56,6 +73,15 @@ class Candidate:
     length: int = 0
     absolute_energy: int = 0
     energy_source: str = ""
+    path: str = ""          # leer bei Streams
+    preview_ms: int = 0
+    mix_in_ms: int = 0
+    mix_out_ms: int = 0
+    bpm_exact: float = 0.0          # aus dem Beatgrid bzw. Rekordbox (zwei Nachkommastellen)
+    drop_ms: int | None = None
+    last_drop_ms: int | None = None
+    break_ms: int | None = None     # Breakdown (für den Übergang „Breakdown-Blend“)
+    on_grid: bool = False           # Zeitpunkte liegen auf Taktanfängen
 
 
 @dataclass(frozen=True)
@@ -133,6 +159,82 @@ def step_cost(previous: Candidate | None, current: Candidate, target: float) -> 
     return ENERGY_WEIGHT * abs(current.energy - target) + transition_cost(previous, current)
 
 
+class PreviewPoints(NamedTuple):
+    preview_ms: int
+    mix_in_ms: int
+    mix_out_ms: int
+
+
+def preview_points(cues: list[tuple[str, int]], length_s: int) -> PreviewPoints:
+    """Vorhören, Einmischen und Ausmischen (ms) – aus den Hot Cues (Name, Position in ms), sonst aus der Länge."""
+    length_ms = max(length_s, 0) * 1000
+    inside = [(name, ms) for name, ms in cues if ms >= 0 and (not length_ms or ms < length_ms)]
+    named = {name: ms for name, ms in sorted(inside, key=lambda cue: cue[1], reverse=True)}
+    after_intro = sorted(ms for _, ms in inside if ms >= length_ms * PREVIEW_SKIP_SHARE and ms > 0)
+    preview = next((named[name] for name in PREVIEW_CUES if name in named), None)
+    if preview is None:
+        preview = after_intro[0] if after_intro else int(length_ms * PREVIEW_FALLBACK_SHARE)
+    mix_in = next((named[name] for name in MIX_IN_CUES if name in named), 0)
+    mix_out = named.get(MIX_OUT_CUE, max(length_ms - MIX_OUT_BEFORE_END_MS, 0))
+    return PreviewPoints(preview, mix_in, mix_out)
+
+
+def drop_points(cues: list[tuple[str, int]]) -> tuple[int | None, int | None]:
+    """(erster Drop, letzter Drop) in ms aus den Hot Cues – fehlt einer, gilt der andere."""
+    named: dict[str, int] = {}
+    for name, ms in sorted(cues, key=lambda cue: cue[1], reverse=True):
+        named[name] = ms
+    drop, last_drop = named.get("Drop"), named.get(LAST_DROP)
+    return (drop if drop is not None else last_drop), (last_drop if last_drop is not None else drop)
+
+
+def break_point(cues: list[tuple[str, int]]) -> int | None:
+    """Breakdown in ms aus dem Hot Cue „Break“ (frühester, falls mehrere)."""
+    return min((ms for name, ms in cues if name == BREAK_CUE), default=None)
+
+
+@dataclass(frozen=True)
+class BeatGrid:
+    downbeats_ms: tuple[int, ...]   # Taktanfänge (Schlag 1)
+    bpm: float
+
+
+def snap_to_downbeat(ms: int, grid: BeatGrid) -> int:
+    """Nächster Taktanfang."""
+    downbeats = grid.downbeats_ms
+    index = bisect.bisect_left(downbeats, ms)
+    neighbours = downbeats[max(index - 1, 0):index + 1]
+    return min(neighbours, key=lambda beat: (abs(beat - ms), beat))
+
+
+def on_beat_grid(song: Candidate, grid: BeatGrid | None) -> Candidate:
+    """Legt alle Zeitpunkte auf Taktanfänge und übernimmt das exakte Tempo – ohne Beatgrid unverändert.
+    Liegt ein Zeitpunkt mehr als einen Takt neben jedem Taktanfang (Beatgrid deckt den Song nicht ab),
+    bleibt er, wo er ist, und der Song gilt als nicht taktgenau."""
+    if grid is None or not grid.downbeats_ms:
+        return song
+    tempo = grid.bpm or song.bpm_exact or song.bpm
+    # Ein Takt in ms: im Raster liegt jeder Punkt höchstens einen halben Takt daneben, nur an den Rändern mehr
+    # (z. B. Intro einen Schlag vor dem ersten Taktanfang)
+    max_distance = 240_000 / tempo if tempo else 0
+    is_on_grid = True
+
+    def snap(ms: int | None) -> int | None:
+        nonlocal is_on_grid
+        if ms is None:
+            return None
+        snapped = snap_to_downbeat(ms, grid)
+        if abs(snapped - ms) > max_distance:
+            is_on_grid = False
+            return ms
+        return snapped
+
+    aligned = replace(song, preview_ms=snap(song.preview_ms), mix_in_ms=snap(song.mix_in_ms),
+                      mix_out_ms=snap(song.mix_out_ms), drop_ms=snap(song.drop_ms),
+                      last_drop_ms=snap(song.last_drop_ms), break_ms=snap(song.break_ms), bpm_exact=round(grid.bpm, 3) or song.bpm_exact)
+    return replace(aligned, on_grid=is_on_grid)
+
+
 def relative_energies(scores: dict[str, float]) -> dict[str, float]:
     """Verteilt die Energie-Scores der passenden Songs über 1–10 (nach Rang)."""
     if not scores:
@@ -201,10 +303,52 @@ def _alternatives(plan: tuple[Candidate, ...], index: int, target: float, availa
 # ==========================================
 # REKORDBOX / AUSGABE
 # ==========================================
+def load_hot_cues(db: MasterDatabase) -> dict[str, list[tuple[str, int]]]:
+    """{Song-ID: [(Name, Position in ms)]} aller Hot Cues – eine Abfrage statt einer pro Song."""
+    cues: dict[str, list[tuple[str, int]]] = {}
+    query = db.query(models.DjmdCue).filter(models.DjmdCue.Kind.in_(HOT_CUE_SLOTS),
+                                             models.DjmdCue.rb_local_deleted == 0)
+    for cue in query:
+        if cue.InMsec is not None:
+            cues.setdefault(str(cue.ContentID), []).append(((cue.Comment or "").strip(), int(cue.InMsec)))
+    return cues
+
+
+def read_beat_grid(db: MasterDatabase, content) -> BeatGrid | None:
+    """Taktanfänge und mittleres Tempo aus der Rekordbox-Analyse (DAT), sonst None."""
+    try:
+        dat = db.read_anlz_file(content, "DAT")
+        if dat is None or "PQTZ" not in [tag.type for tag in dat.tags]:
+            return None
+        beats, bpms, times = dat.get("beat_grid")
+    except Exception as error:  # kaputte Analysedatei: Song wird nur nicht aufs Raster gelegt
+        print(f"[i] Beatgrid von Song {content.ID} nicht lesbar: {error}", file=sys.stderr)
+        return None
+    downbeats = tuple(round(float(time) * 1000) for time, beat in zip(times, beats) if int(beat) == 1)
+    if not downbeats:
+        return None
+    return BeatGrid(downbeats, float(sum(bpms) / len(bpms)) if len(bpms) else 0.0)
+
+
+def with_beat_grids(db: MasterDatabase, plan: list[PlannedSlot]) -> list[PlannedSlot]:
+    """Legt die Songs des Vorschlags (inkl. Alternativen) aufs Beatgrid – nur diese, damit es schnell bleibt."""
+    grids: dict[str, BeatGrid | None] = {}
+
+    def aligned(song: Candidate) -> Candidate:
+        if song.id not in grids:
+            content = db.get_content(ID=song.id)
+            grids[song.id] = read_beat_grid(db, content) if content is not None else None
+        return on_beat_grid(song, grids[song.id])
+
+    return [replace(slot, song=aligned(slot.song), alternatives=tuple(aligned(a) for a in slot.alternatives))
+            for slot in plan]
+
+
 def load_pool(db: MasterDatabase, rules: Rules, locked_ids: set[str]) -> tuple[list[Candidate], dict[str, Candidate]]:
     """(passende Songs, gesperrte Songs außerhalb des Filters) – beide mit derselben relativen Energie."""
     songs = load_songs(db, find_folder(db, FOLDER_NAME), PLAYLIST_NAME)
     energies = load_energies(db, songs)
+    hot_cues = load_hot_cues(db)
     candidates = {}
     for content in songs:
         value = energies.get(str(content.ID))
@@ -219,18 +363,29 @@ def load_pool(db: MasterDatabase, rules: Rules, locked_ids: set[str]) -> tuple[l
 
     def candidate(song_id: str, energy: float) -> Candidate:
         facts, value, content = candidates[song_id]
+        length = int(content.Length or 0)
+        cues = hot_cues.get(song_id, [])
+        points = preview_points(cues, length)
+        drop_ms, last_drop_ms = drop_points(cues)
         return Candidate(id=song_id, energy=energy, bpm=facts.bpm, key=facts.key,
                          title=content.Title or content.FileNameL or "",
                          artist=content.Artist.Name if content.Artist else "",
-                         length=int(content.Length or 0), absolute_energy=value.energy,
-                         energy_source=value.source)
+                         length=length, absolute_energy=value.energy,
+                         energy_source=value.source,
+                         path=content.FolderPath if is_local_file(content) else "",
+                         preview_ms=points.preview_ms, mix_in_ms=points.mix_in_ms, mix_out_ms=points.mix_out_ms,
+                         bpm_exact=round((content.BPM or 0) / 100, 2), drop_ms=drop_ms, last_drop_ms=last_drop_ms,
+                         break_ms=break_point(cues))
 
     return [candidate(i, relative[i]) for i in matching], [candidate(i, relative[i]) for i in extra_ids]
 
 
 def song_json(c: Candidate) -> dict:
     return {"id": c.id, "title": c.title, "artist": c.artist, "bpm": c.bpm, "key": c.key, "length": c.length,
-            "energy": c.energy, "absolute_energy": c.absolute_energy, "energy_source": c.energy_source}
+            "energy": c.energy, "absolute_energy": c.absolute_energy, "energy_source": c.energy_source,
+            "path": c.path, "preview_ms": c.preview_ms, "mix_in_ms": c.mix_in_ms, "mix_out_ms": c.mix_out_ms,
+            "bpm_exact": c.bpm_exact, "drop_ms": c.drop_ms, "last_drop_ms": c.last_drop_ms,
+            "break_ms": c.break_ms, "on_grid": c.on_grid}
 
 
 def plan_json(plan: list[PlannedSlot], pool_size: int) -> dict:
@@ -263,15 +418,15 @@ def run_plan(request_path: Path) -> None:
     try:
         # Gesperrte Songs dürfen auch außerhalb des Filters liegen
         pool, extra = load_pool(db, rules, set(requested_locks.values()))
+        known = {c.id for c in pool + extra}
+        locked = {pos: song_id for pos, song_id in requested_locks.items() if song_id in known}
+        slots = int(data.get("slots") or slot_count(int(data.get("minutes", 60)),
+                                                    float(data.get("minutes_per_track", 5)), len(pool)))
+        request = PlanRequest(curve=curve, slots=min(slots, MAX_SLOTS), locked=locked,
+                              excluded=frozenset(str(i) for i in data.get("excluded") or []))
+        plan = with_beat_grids(db, plan_set(pool + extra, request))
     finally:
         db.close()
-    known = {c.id for c in pool + extra}
-    locked = {pos: song_id for pos, song_id in requested_locks.items() if song_id in known}
-    slots = int(data.get("slots") or slot_count(int(data.get("minutes", 60)),
-                                                float(data.get("minutes_per_track", 5)), len(pool)))
-    request = PlanRequest(curve=curve, slots=min(slots, MAX_SLOTS), locked=locked,
-                          excluded=frozenset(str(i) for i in data.get("excluded") or []))
-    plan = plan_set(pool + extra, request)
     sys.stdout.write(json.dumps(plan_json(plan, len(pool)), ensure_ascii=False) + "\n")
 
 
