@@ -1,7 +1,9 @@
 import unittest
 
 from set_builder import (
+    ALTERNATIVE_RESERVE,
     CURVES,
+    EDIT_SPACING,
     Candidate,
     PlanRequest,
     BeatGrid,
@@ -82,6 +84,9 @@ class SlotCountTests(unittest.TestCase):
     def test_at_least_two_slots(self):
         self.assertEqual(slot_count(3, 5, pool_size=10), 2)
 
+    def test_half_minutes_per_track(self):
+        self.assertEqual(slot_count(90, 4.5, pool_size=100), 20)
+
 
 class PlanSetTests(unittest.TestCase):
     def test_plan_follows_the_curve(self):
@@ -125,6 +130,21 @@ class PlanSetTests(unittest.TestCase):
             self.assertTrue(slot.alternatives)
             self.assertFalse({a.id for a in slot.alternatives} & used)
 
+    def test_each_slot_has_a_reserve_of_alternatives_close_to_its_song(self):
+        plan = plan_set(pool(120), PlanRequest(curve="full", slots=10, seed=1))
+        used = {s.song.id for s in plan}
+        for slot in plan:
+            self.assertEqual(len(slot.alternatives), ALTERNATIVE_RESERVE)
+            self.assertFalse({a.id for a in slot.alternatives} & used)
+            # Die besten Alternativen liegen energetisch nah am Song, den sie ersetzen
+            self.assertTrue(all(abs(a.energy - slot.song.energy) <= 1.5 for a in slot.alternatives[:5]))
+
+    def test_alternatives_prefer_the_genre_of_the_song(self):
+        songs = [Candidate(id="s", energy=5, genre="tech"), Candidate(id="same", energy=5.2, genre="tech"),
+                 Candidate(id="other", energy=5.1, genre="afro")]
+        plan = plan_set(songs, PlanRequest(curve="flat", slots=1, locked={0: "s"}))
+        self.assertEqual([a.id for a in plan[0].alternatives], ["same", "other"])
+
     def test_plan_is_deterministic(self):
         request = PlanRequest(curve="full", slots=12)
         self.assertEqual([s.song.id for s in plan_set(pool(), request)],
@@ -143,6 +163,87 @@ class PlanSetTests(unittest.TestCase):
 
     def test_empty_pool_gives_empty_plan(self):
         self.assertEqual(plan_set([], PlanRequest(curve="peak", slots=5)), [])
+
+    def test_same_seed_gives_same_plan(self):
+        request = PlanRequest(curve="full", slots=12, seed=7)
+        self.assertEqual([s.song.id for s in plan_set(pool(80), request)],
+                         [s.song.id for s in plan_set(pool(80), request)])
+
+    def test_new_seed_gives_a_new_plan_that_still_follows_the_curve(self):
+        # Arrange
+        songs = pool(120)
+
+        # Act
+        plans = [plan_set(songs, PlanRequest(curve="full", slots=12, seed=seed)) for seed in range(1, 6)]
+
+        # Assert
+        self.assertGreater(len({tuple(s.song.id for s in plan) for plan in plans}), 1)
+        for plan in plans:
+            self.assertTrue(all(abs(s.song.energy - s.target) <= 2 for s in plan))
+
+    def test_genres_are_mixed_instead_of_played_in_blocks(self):
+        # Zwei Genres mit gleicher Energieverteilung -> nie mehr als zwei gleiche hintereinander
+        songs = [Candidate(id=f"{genre}{i}", energy=1 + 9 * i / 29, bpm=124, key=f"{i % 12 + 1}A", genre=genre)
+                 for genre in ("tech", "bass") for i in range(30)]
+
+        plan = plan_set(songs, PlanRequest(curve="full", slots=16, seed=3))
+
+        genres = [s.song.genre for s in plan]
+        self.assertLessEqual(longest_run(genres), 2, genres)
+        self.assertTrue(all(abs(s.song.energy - s.target) <= 2 for s in plan))
+
+    def test_energy_curve_wins_over_genre_mix(self):
+        # Nur "deep" hat ruhige Songs: ein Opening beginnt trotzdem damit
+        songs = [Candidate(id=f"d{i}", energy=1 + i * 0.3, genre="deep") for i in range(10)]
+        songs += [Candidate(id=f"t{i}", energy=7 + i * 0.3, genre="tech") for i in range(10)]
+
+        plan = plan_set(songs, PlanRequest(curve="opening", slots=4))
+
+        self.assertEqual([s.song.genre for s in plan[:2]], ["deep", "deep"])
+
+    def test_same_artist_is_not_played_back_to_back(self):
+        songs = [Candidate(id="a1", energy=5, artist="Fisher"), Candidate(id="a2", energy=5, artist="FISHER, Chris Lake"),
+                 Candidate(id="b", energy=5.3, artist="Mau P")]
+        plan = plan_set(songs, PlanRequest(curve="flat", slots=3, locked={0: "a1"}))
+        self.assertEqual(plan[1].song.id, "b")
+
+    def test_no_big_energy_jumps_between_neighbours(self):
+        # Ziel bleibt gleich: lieber ein leicht höherer Song als ein großer Sprung nach unten
+        songs = [cand("start", 5), cand("near", 6.2), cand("far", 3.6)]
+        plan = plan_set(songs, PlanRequest(curve="flat", slots=2, locked={0: "start"}))
+        self.assertEqual(plan[1].song.id, "near")
+
+
+class EditPacingTests(unittest.TestCase):
+    def test_club_track_beats_an_edit_with_the_same_fit(self):
+        songs = [cand("start", 5), Candidate(id="edit", energy=5, is_edit=True), Candidate(id="club", energy=5)]
+        plan = plan_set(songs, PlanRequest(curve="flat", slots=2, locked={0: "start"}))
+        self.assertEqual(plan[1].song.id, "club")
+
+    def test_edits_are_spread_out_and_a_minority(self):
+        # Hälfte der Songs sind Edits, gleich verteilt über die Energie
+        songs = [Candidate(id=f"{kind}{i}", energy=1 + 9 * i / 39, bpm=124, key=f"{i % 12 + 1}A",
+                           is_edit=kind == "e") for kind in ("e", "c") for i in range(40)]
+
+        plan = plan_set(songs, PlanRequest(curve="full", slots=20, seed=4))
+
+        edits = [i for i, s in enumerate(plan) if s.song.is_edit]
+        self.assertLessEqual(len(edits), len(plan) // 3)
+        self.assertTrue(all(b - a >= EDIT_SPACING for a, b in zip(edits, edits[1:])), edits)
+
+
+def longest_run(values: list[str]) -> int:
+    best = run = 0
+    for index, value in enumerate(values):
+        run = run + 1 if index and values[index - 1] == value else 1
+        best = max(best, run)
+    return best
+
+
+class KeyMovesTests(unittest.TestCase):
+    def test_semitone_boost_and_diagonal_are_acceptable_moves(self):
+        self.assertEqual(key_cost("8A", "3A"), key_cost("8A", "10A"))   # +7 = ein Halbton hoch
+        self.assertLess(key_cost("8A", "9B"), key_cost("8A", "3B"))     # diagonal
 
 
 class PreviewPointsTests(unittest.TestCase):

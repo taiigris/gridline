@@ -6,7 +6,8 @@ struct SetContent: Codable, Equatable {
     var name: String
     var curve: SetCurve
     var minutes: Int
-    var minutesPerTrack: Int
+    /// Halbe Minuten erlaubt (ältere Sets: ganze Zahl, wird genauso gelesen)
+    var minutesPerTrack: Double
     var rules: ProfileRules
     var entries: [SetEntry]
 }

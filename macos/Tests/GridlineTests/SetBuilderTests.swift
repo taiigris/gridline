@@ -33,12 +33,38 @@ final class SetBuilderModelTests: XCTestCase {
     }
 
     func testRequestUsesPythonKeys() throws {
-        let request = SetBuilderModel.Request(curve: "peak", minutes: 60, minutesPerTrack: 4,
-                                              rules: ProfileRules(bpmMin: 124), locked: ["2": "x"], excluded: ["y"])
-        let json = String(decoding: try ProfileDocument.encoder.encode(request), as: UTF8.self)
-        XCTAssertTrue(json.contains("\"minutes_per_track\""))
+        let request = SetBuilderModel.Request(curve: "peak", minutes: 60, minutesPerTrack: 4.5,
+                                              rules: ProfileRules(bpmMin: 124), locked: ["2": "x"], excluded: ["y"],
+                                              seed: 42)
+        let data = try ProfileDocument.encoder.encode(request)
+        let json = String(decoding: data, as: UTF8.self)
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["minutes_per_track"] as? Double, 4.5)
+        XCTAssertEqual(object["seed"] as? Int, 42)
         XCTAssertTrue(json.contains("\"bpm_min\""))
         XCTAssertTrue(json.contains("\"2\""))
+    }
+
+    func testEveryPlanGetsAFreshSeed() {
+        let seeds = Set((0..<20).map { _ in SetBuilderModel.newSeed() })
+        XCTAssertGreaterThan(seeds.count, 1)
+    }
+
+    func testSongGenreIsDecodedAndOptional() throws {
+        let json = #"{"id": "1", "title": "A", "artist": "", "bpm": 124, "key": "8A", "length": 300, "energy": 5, "#
+            + #""absolute_energy": 5, "energy_source": "auto", "genre": "Tech House"}"#
+        let song = try ProfileDocument.decoder.decode(SetSong.self, from: Data(json.utf8))
+        XCTAssertEqual(song.genre, "Tech House")
+        XCTAssertNil(self.song("x").genre)
+        XCTAssertEqual(song.details, "Tech House")
+        var edit = self.song("e")
+        edit.isEdit = true
+        XCTAssertEqual(edit.details, "Edit")
+    }
+
+    func testMinutesPerTrackLabelShowsHalfMinutes() {
+        XCTAssertEqual(SetBuilderView.perTrackLabel(4.5), "4,5 Min. pro Song")
+        XCTAssertEqual(SetBuilderView.perTrackLabel(5), "5 Min. pro Song")
     }
 
     func testSaveSetPassesNameSongsAndDryRun() {
@@ -68,7 +94,35 @@ final class SetBuilderModelTests: XCTestCase {
 
         XCTAssertEqual(model.entries.map(\.id), ["y", "b"])
         XCTAssertTrue(model.entries[0].isLocked)
-        XCTAssertFalse(model.entries[1].alternatives.contains { $0.id == "y" })
+        XCTAssertFalse(model.choices(for: "b").contains { $0.id == "y" })
+    }
+
+    func testChoicesAreAlwaysFiveSongsThatAreNotInTheSet() {
+        // Arrange: Reserve, zwei davon stehen schon im Set, einer wurde entfernt
+        let model = SetBuilderModel()
+        let reserve = ["b", "r1", "c", "r2", "r3", "gone", "r4", "r5", "r6"].map(song)
+        model.setEntries([SetEntry(song: song("a"), target: 5, alternatives: reserve),
+                          SetEntry(song: song("b"), target: 5, alternatives: []),
+                          SetEntry(song: song("c"), target: 5, alternatives: []),
+                          SetEntry(song: song("gone"), target: 5, alternatives: [])])
+        model.remove("gone")
+
+        // Act
+        let choices = model.choices(for: "a")
+
+        // Assert
+        XCTAssertEqual(choices.map(\.id), ["r1", "r2", "r3", "r4", "r5"])
+    }
+
+    func testAfterReplacingTheOldSongIsOfferedFirstAndTheNewOneNowhere() {
+        let model = SetBuilderModel()
+        model.setEntries([SetEntry(song: song("a"), target: 5, alternatives: ["x", "r1", "r2"].map(song)),
+                          SetEntry(song: song("b"), target: 5, alternatives: ["x", "r3"].map(song))])
+
+        model.replace("a", with: song("x"))
+
+        XCTAssertEqual(model.choices(for: "x").map(\.id), ["a", "r1", "r2"])
+        XCTAssertEqual(model.choices(for: "b").map(\.id), ["r3"])
     }
 
     func testInvalidOverrideEntriesAreSkippedAndBrokenFileIsKept() throws {

@@ -27,6 +27,15 @@ struct SetSong: Codable, Equatable, Hashable, Identifiable {
     var onGrid: Bool? = nil
     /// Hot Cue „Break“ (Breakdown) – für den Breakdown-Blend
     var breakMs: Int? = nil
+    /// Hauptgenre (nil bei älteren Vorschlägen)
+    var genre: String? = nil
+    /// Mashup, Bootleg oder inoffizieller Remix – im Set nur als Würze
+    var isEdit: Bool? = nil
+
+    /// Künstler, Genre und „Edit“ für die Zeile im Set
+    var details: String {
+        [artist, genre ?? "", isEdit == true ? "Edit" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
     /// Tempo zum Angleichen: exakt, wenn bekannt
     var tempo: Double { bpmExact.flatMap { $0 > 0 ? $0 : nil } ?? Double(bpm) }
@@ -106,7 +115,7 @@ final class SetBuilderModel {
     var name = "Neues Set"
     var curve = SetCurve.full
     var minutes = 90
-    var minutesPerTrack = 5
+    var minutesPerTrack = 5.0
     var rules = ProfileRules()
     private(set) var entries: [SetEntry] = []
     private(set) var excluded: Set<String> = []
@@ -169,11 +178,15 @@ final class SetBuilderModel {
     struct Request: Encodable {
         let curve: String
         let minutes: Int
-        let minutesPerTrack: Int
+        let minutesPerTrack: Double
         let rules: ProfileRules
         let locked: [String: String]
         let excluded: [String]
+        /// Neu bei jedem Vorschlag – gleiche Einstellungen ergeben trotzdem ein neues Set
+        let seed: UInt32
     }
+
+    static func newSeed() -> UInt32 { UInt32.random(in: .min ... .max) }
 
     /// Plant neu; gesperrte Songs bleiben an ihrem Platz.
     func plan() async {
@@ -182,7 +195,7 @@ final class SetBuilderModel {
         let locked = Dictionary(uniqueKeysWithValues: entries.enumerated()
             .filter { $0.element.isLocked }.map { (String($0.offset), $0.element.song.id) })
         let request = Request(curve: curve.rawValue, minutes: minutes, minutesPerTrack: minutesPerTrack,
-                              rules: rules, locked: locked, excluded: excluded.sorted())
+                              rules: rules, locked: locked, excluded: excluded.sorted(), seed: Self.newSeed())
         let startedFor = generation
         do {
             let result = try await SetPlanner.plan(request)
@@ -211,19 +224,29 @@ final class SetBuilderModel {
         entries = entries.map { var e = $0; if e.id == id { e.isLocked.toggle() }; return e }
     }
 
+    /// So viele Ersatz-Songs bietet ein Platz an (der Planer liefert eine größere Reserve).
+    static let visibleChoices = 5
+
+    /// Ersatz-Songs für einen Platz: die besten, die weder im Set stehen noch entfernt wurden.
+    func choices(for id: String) -> [SetSong] {
+        guard let entry = entries.first(where: { $0.id == id }) else { return [] }
+        let blocked = Set(entries.map(\.id)).union(excluded)
+        var seen = Set<String>()
+        return Array(entry.alternatives.filter { !blocked.contains($0.id) && seen.insert($0.id).inserted }
+            .prefix(Self.visibleChoices))
+    }
+
     /// Tauscht einen Song gegen eine Alternative und sperrt ihn (bleibt beim nächsten Vorschlag).
+    /// Der alte Song wird für diesen Platz zur ersten Alternative.
     /// Ein Song, der schon im Set ist, wird nicht ein zweites Mal eingesetzt.
     func replace(_ id: String, with song: SetSong) {
         guard !entries.contains(where: { $0.id == song.id }) else { return }
         entries = entries.map { entry in
+            guard entry.id == id else { return entry }
             var copy = entry
-            if entry.id == id {
-                copy.alternatives = [entry.song] + entry.alternatives.filter { $0.id != song.id }
-                copy.song = song
-                copy.isLocked = true
-            } else {
-                copy.alternatives = entry.alternatives.filter { $0.id != song.id }
-            }
+            copy.alternatives = [entry.song] + entry.alternatives.filter { $0.id != song.id }
+            copy.song = song
+            copy.isLocked = true
             return copy
         }
     }

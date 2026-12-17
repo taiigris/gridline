@@ -40,7 +40,7 @@ struct SetBuilderView: View {
                     Button("Neues Set", systemImage: "plus", action: onNewSet)
                         .help("Leeres Set beginnen – ungespeicherte Änderungen werden vorher abgefragt")
                 }
-                Text("Gridline sucht Songs, die der Energiekurve folgen – mit harmonischen Übergängen (Camelot) und sanften Tempo-Wechseln.")
+                Text("Gridline sucht Songs, die der Energiekurve folgen – mit harmonischen Übergängen (Camelot), sanften Tempo- und Energie-Wechseln und durchgemischten Genres. Jeder Vorschlag ist neu.")
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -57,7 +57,7 @@ struct SetBuilderView: View {
                                in: 15...300, step: 15)
                         Text(Self.duration(minutes: model.minutes)).monospacedDigit().lineLimit(1).fixedSize()
                     }
-                    Stepper("\(model.minutesPerTrack) Min. pro Song", value: $model.minutesPerTrack, in: 2...10)
+                    Stepper(Self.perTrackLabel(model.minutesPerTrack), value: $model.minutesPerTrack, in: 2...10, step: 0.5)
                         .help("Wie lange du einen Song im Schnitt spielst – daraus ergibt sich die Anzahl Songs")
                 }
 
@@ -148,7 +148,7 @@ struct SetBuilderView: View {
                 }
                 List {
                     ForEach(Array(model.entries.enumerated()), id: \.element.id) { index, entry in
-                        SetEntryRow(index: index, entry: entry,
+                        SetEntryRow(index: index, entry: entry, choices: model.choices(for: entry.id),
                                     previous: index > 0 ? model.entries[index - 1].song : nil,
                                     player: player,
                                     onLock: { model.toggleLock(entry.id) },
@@ -242,6 +242,11 @@ struct SetBuilderView: View {
         } catch {
             NSAlert(error: error).runModal()
         }
+    }
+
+    static func perTrackLabel(_ minutes: Double) -> String {
+        let text = minutes.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "de_DE")))
+        return "\(text) Min. pro Song"
     }
 
     static func duration(minutes: Int) -> String {

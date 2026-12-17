@@ -26,6 +26,13 @@ final class SetStoreTests: XCTestCase {
                           entries: entries)
     }
 
+    func testOlderSetsWithWholeMinutesPerTrackStillLoad() throws {
+        // Ältere Sets speicherten die Minuten pro Song als ganze Zahl
+        let json = #"{"name": "Alt", "curve": "peak", "minutes": 60, "minutes_per_track": 4, "rules": {}, "entries": []}"#
+        let decoded = try SetDocument.decoder.decode(SetContent.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.minutesPerTrack, 4)
+    }
+
     func testSavedSetSurvivesReloading() throws {
         // Arrange
         let store = SetStore(fileURL: fileURL)

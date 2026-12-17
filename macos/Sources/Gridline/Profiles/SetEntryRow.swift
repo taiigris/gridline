@@ -4,6 +4,8 @@ import SwiftUI
 struct SetEntryRow: View {
     let index: Int
     let entry: SetEntry
+    /// Ersatz-Songs, die gerade nicht im Set sind (SetBuilderModel.choices)
+    let choices: [SetSong]
     let previous: SetSong?
     let player: PreviewPlayer
     let onLock: () -> Void
@@ -29,8 +31,8 @@ struct SetEntryRow: View {
                         source: "\(entry.song.energySource), Bibliothek: \(entry.song.absoluteEnergy)")
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.song.title).lineLimit(2)
-                if !entry.song.artist.isEmpty {
-                    Text(entry.song.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if !entry.song.details.isEmpty {
+                    Text(entry.song.details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,14 +97,14 @@ struct SetEntryRow: View {
             Image(systemName: "arrow.triangle.swap")
         }
         .buttonStyle(.borderless)
-        .disabled(entry.alternatives.isEmpty)
+        .disabled(choices.isEmpty)
         .help("Alternativen vorhören und einsetzen")
         .popover(isPresented: $showsAlternatives, arrowEdge: .trailing) {
-            AlternativesList(alternatives: entry.alternatives, previous: previous, style: mixStyle, player: player) { song in
+            AlternativesList(alternatives: choices, previous: previous, style: mixStyle, player: player) { song in
                 showsAlternatives = false
                 onReplace(song)
             }
-            .onDisappear { player.stop(ifPlayingAnyOf: entry.alternatives.map(\.id)) }
+            .onDisappear { player.stop(ifPlayingAnyOf: choices.map(\.id)) }
         }
     }
 
@@ -177,9 +179,20 @@ private struct AlternativesList: View {
     let player: PreviewPlayer
     let onPick: (SetSong) -> Void
 
+    /// Fortschritt, wenn gerade eine dieser Alternativen vorgehört wird
+    private var playingProgress: SongProgress? {
+        guard alternatives.contains(where: { player.isPlaying(.song($0.id)) }) else { return nil }
+        return player.songProgress
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Ersetzen durch").font(.headline)
+            // Spul-Leiste hier im Fenster: ein Klick auf die Leiste im Hauptfenster würde es schließen
+            if let progress = playingProgress {
+                SongPreviewBar(label: player.label, progress: progress, onSeek: player.seekSong, onStop: player.stop)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
             ForEach(alternatives) { song in
                 HStack(spacing: 8) {
                     PreviewButton(song: song, player: player)
@@ -189,7 +202,7 @@ private struct AlternativesList: View {
                     EnergyBadge(energy: song.energy, source: "\(song.energySource), Bibliothek: \(song.absoluteEnergy)")
                     VStack(alignment: .leading, spacing: 1) {
                         Text(song.title).lineLimit(1)
-                        Text(song.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(song.details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .frame(width: 220, alignment: .leading)
                     Text("\(song.key)  \(song.bpm)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)

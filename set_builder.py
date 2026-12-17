@@ -19,6 +19,7 @@ Befehle (die App ruft sie auf):
 import argparse
 import bisect
 import json
+import random
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -33,6 +34,7 @@ from check_analysis import is_local_file
 from energy import load_energies
 from genre_config import FOLDER_NAME, PLAYLIST_NAME, SETS_FOLDER_NAME
 from profiles import ProfileError, Rules, rules_match
+from song_style import is_edit
 from sort_by_profile import song_facts
 from sort_rekordbox_playlist import backup_database, ensure_folder, find_child, find_folder, load_songs
 
@@ -45,13 +47,27 @@ CURVES: dict[str, list[tuple[float, float]]] = {
     "flat": [(0.0, 5.0), (1.0, 5.0)],
 }
 MIN_SLOTS, MAX_SLOTS = 2, 100
+MIN_MINUTES_PER_TRACK = 1.0
 BEAM_WIDTH = 10
 CANDIDATES_PER_STEP = 30
-ALTERNATIVES = 5
-# Gewichte der Kosten
+# Ersatz-Songs pro Platz: die App zeigt immer 5, die nicht (mehr) im Set sind – der Rest ist Reserve,
+# falls Songs aus der Liste inzwischen eingesetzt oder entfernt wurden
+ALTERNATIVE_RESERVE = 20
+ALTERNATIVE_GENRE_COST = 0.75       # anderes Genre als der ersetzte Song
+# Gewichte der Kosten (DJ-Faustregeln, siehe flow_cost)
 ENERGY_WEIGHT = 2.0
 BPM_FREE, BPM_SMALL, BPM_STEP_COST, BPM_JUMP_COST = 2, 6, 0.4, 0.8
-KEY_PERFECT, KEY_BOOST, KEY_UNKNOWN, KEY_CLASH = 0.0, 1.0, 1.0, 2.5
+BPM_AGAINST_CURVE_COST = 0.3        # je BPM, wenn das Tempo gegen die Kurve läuft (fällt im Aufbau)
+KEY_PERFECT, KEY_BOOST, KEY_DIAGONAL, KEY_UNKNOWN, KEY_CLASH = 0.0, 1.0, 1.2, 1.0, 2.5
+ENERGY_JUMP_FREE, ENERGY_JUMP_COST = 1.0, 1.5   # Nachbarn sollen nicht mehr als einen Schritt springen
+GENRE_RUN_FREE, GENRE_RUN_COST = 2, 1.5         # ab dem dritten gleichen Genre in Folge kostet es
+ARTIST_REPEAT_COST, ARTIST_WINDOW, ARTIST_NEARBY_COST = 3.0, 4, 1.0
+# Edits (Mashups, Bootlegs, Pop-Remixe – song_style.is_edit) sind Würze: leicht benachteiligt und
+# höchstens jeder dritte Song
+EDIT_COST, EDIT_SPACING, EDIT_NEARBY_COST = 0.5, 3, 2.5
+# Abwechslung: jeder Vorschlag würfelt pro Song einen kleinen Aufschlag (in Kosten-Einheiten).
+# 1,5 entspricht 0,75 Energie-Stufen – genug für neue Sets, zu wenig, um die Kurve zu verlassen.
+VARIETY = 1.5
 # Vorhören: Hot-Cue-Namen (von auto_hot_cues) in dieser Reihenfolge, sonst Anteile der Songlänge
 PREVIEW_CUES = ("Drop", LAST_DROP)
 MIX_OUT_CUE = "Outro"
@@ -82,6 +98,8 @@ class Candidate:
     last_drop_ms: int | None = None
     break_ms: int | None = None     # Breakdown (für den Übergang „Breakdown-Blend“)
     on_grid: bool = False           # Zeitpunkte liegen auf Taktanfängen
+    genre: str = ""                 # Hauptgenre (genre_config.GENRE_GROUPS)
+    is_edit: bool = False           # Mashup, Bootleg, Edit-Pack, inoffizieller Remix (song_style.is_edit)
 
 
 @dataclass(frozen=True)
@@ -90,6 +108,8 @@ class PlanRequest:
     slots: int
     locked: dict[int, str] = field(default_factory=dict)
     excluded: frozenset[str] = frozenset()
+    # None = ohne Zufall (reproduzierbar); sonst neuer Vorschlag pro Seed
+    seed: int | None = None
 
 
 @dataclass(frozen=True)
@@ -126,15 +146,21 @@ def _camelot(key: str) -> tuple[int, str] | None:
 
 
 def key_cost(previous: str, current: str) -> float:
-    """0 = harmonisch (gleich, ±1, Dur/Moll-Wechsel), 1 = Energie-Sprung (±2), 2.5 = passt nicht."""
+    """Harmonisches Mixen nach dem Camelot-Rad:
+    0 = harmonisch (gleich, ±1, Dur/Moll-Wechsel), 1 = Energie-Boost (±2 oder +7 = ein Halbton hoch),
+    1,2 = diagonal (8A ➔ 9B / 9B ➔ 8A), 2,5 = passt nicht."""
     a, b = _camelot(previous), _camelot(current)
     if a is None or b is None:
         return KEY_UNKNOWN
-    distance = min((a[0] - b[0]) % 12, (b[0] - a[0]) % 12)
-    if a[1] == b[1] and distance <= 1 or a[1] != b[1] and distance == 0:
+    forward = (b[0] - a[0]) % 12
+    distance = min(forward, 12 - forward)
+    same_mode = a[1] == b[1]
+    if same_mode and distance <= 1 or not same_mode and distance == 0:
         return KEY_PERFECT
-    if a[1] == b[1] and distance == 2:
+    if same_mode and (distance == 2 or forward == 7):
         return KEY_BOOST
+    if not same_mode and (a[1] == "A" and forward == 1 or a[1] == "B" and forward == 11):
+        return KEY_DIAGONAL
     return KEY_CLASH
 
 
@@ -155,8 +181,55 @@ def transition_cost(previous: Candidate | None, current: Candidate) -> float:
     return key_cost(previous.key, current.key) + bpm_cost(previous.bpm, current.bpm)
 
 
-def step_cost(previous: Candidate | None, current: Candidate, target: float) -> float:
-    return ENERGY_WEIGHT * abs(current.energy - target) + transition_cost(previous, current)
+def _artists(song: Candidate) -> set[str]:
+    """Einzelne Künstler (\"A, B & C feat. D\" ➔ {a, b, c, d})."""
+    text = song.artist.lower()
+    for separator in (" feat. ", " ft. ", " featuring ", " & ", " x ", " vs ", ";", "/"):
+        text = text.replace(separator, ",")
+    return {name.strip() for name in text.split(",") if name.strip()}
+
+
+def flow_cost(history: tuple[Candidate, ...], current: Candidate, target: float, previous_target: float | None) -> float:
+    """Was einen Übergang im Set gut klingen lässt – über die Tonart hinaus:
+    - Energie: Nachbarn springen höchstens etwa eine Stufe (sonst „Loch“ oder „Schlag“ auf der Tanzfläche)
+    - Tempo folgt der Kurve: im Aufbau nicht langsamer werden, im Ausklang nicht schneller
+    - Genres durchmischen: höchstens zwei gleiche hintereinander ohne Aufpreis
+    - Künstler nicht direkt wiederholen und nicht zu dicht beieinander
+    - Edits (Pop-/80er-Songs als Club-Remix, Mashups) nur als Würze, mit Abstand zueinander"""
+    if not history:
+        return 0.0
+    previous = history[-1]
+    cost = transition_cost(previous, current)
+    jump = abs(current.energy - previous.energy)
+    cost += max(jump - ENERGY_JUMP_FREE, 0) * ENERGY_JUMP_COST
+    if previous_target is not None and previous.bpm and current.bpm:
+        rising = target - previous_target
+        tempo = current.bpm - previous.bpm
+        if rising * tempo < 0:
+            cost += max(abs(tempo) - BPM_FREE, 0) * BPM_AGAINST_CURVE_COST
+    if current.genre:
+        run = 0
+        for song in reversed(history):
+            if song.genre != current.genre:
+                break
+            run += 1
+        cost += max(run + 1 - GENRE_RUN_FREE, 0) * GENRE_RUN_COST
+    if current.is_edit and any(song.is_edit for song in history[-(EDIT_SPACING - 1):]):
+        cost += EDIT_NEARBY_COST
+    artists = _artists(current)
+    if artists:
+        if artists & _artists(previous):
+            cost += ARTIST_REPEAT_COST
+        elif any(artists & _artists(song) for song in history[-ARTIST_WINDOW:-1]):
+            cost += ARTIST_NEARBY_COST
+    return cost
+
+
+def step_cost(history: tuple[Candidate, ...], current: Candidate, target: float,
+              previous_target: float | None = None, noise: float = 0.0) -> float:
+    edit = EDIT_COST if current.is_edit else 0.0
+    return (ENERGY_WEIGHT * abs(current.energy - target) + flow_cost(history, current, target, previous_target)
+            + edit + noise)
 
 
 class PreviewPoints(NamedTuple):
@@ -247,15 +320,23 @@ def relative_energies(scores: dict[str, float]) -> dict[str, float]:
 
 
 def slot_count(minutes: int, minutes_per_track: float, pool_size: int) -> int:
-    wanted = round(minutes / max(minutes_per_track, 1))
+    wanted = round(minutes / max(minutes_per_track, MIN_MINUTES_PER_TRACK))
     return max(MIN_SLOTS, min(MAX_SLOTS, wanted, pool_size)) if pool_size >= MIN_SLOTS else pool_size
 
 
 # ==========================================
 # PLANUNG
 # ==========================================
+def variety_noise(songs: list[Candidate], seed: int | None) -> dict[str, float]:
+    """Pro Song ein zufälliger Aufschlag 0–VARIETY – gleicher Seed, gleiche Werte; ohne Seed keiner."""
+    if seed is None:
+        return {}
+    rng = random.Random(seed)
+    return {c.id: rng.uniform(0, VARIETY) for c in sorted(songs, key=lambda c: c.id)}
+
+
 def plan_set(pool: list[Candidate], request: PlanRequest) -> list[PlannedSlot]:
-    """Beam-Search über die Plätze: kleinste Summe aus Energie-Abstand und Übergangskosten."""
+    """Beam-Search über die Plätze: kleinste Summe aus Energie-Abstand, Übergangs- und Flow-Kosten."""
     by_id = {c.id: c for c in pool}
     available = sorted((c for c in pool if c.id not in request.excluded), key=lambda c: c.id)
     usable = {c.id for c in available} | {i for i in request.locked.values() if i in by_id}
@@ -264,40 +345,49 @@ def plan_set(pool: list[Candidate], request: PlanRequest) -> list[PlannedSlot]:
         return []
     targets = target_curve(request.curve, slots)
     locked_ids = set(request.locked.values())
+    noise = variety_noise(available, request.seed)
 
     beams: list[tuple[float, tuple[Candidate, ...]]] = [(0.0, ())]
     for position, target in enumerate(targets):
+        previous_target = targets[position - 1] if position else None
         expanded = []
         for cost, chosen in beams:
-            previous = chosen[-1] if chosen else None
             used = {c.id for c in chosen}
+
+            def cost_of(c: Candidate) -> float:
+                return step_cost(chosen, c, target, previous_target, noise.get(c.id, 0.0))
+
             if position in request.locked and request.locked[position] in by_id:
                 options = [by_id[request.locked[position]]]
             else:
                 options = [c for c in available if c.id not in used and c.id not in locked_ids]
-                options = sorted(options, key=lambda c: (step_cost(previous, c, target), c.id))[:CANDIDATES_PER_STEP]
-            expanded += [(cost + step_cost(previous, c, target), chosen + (c,)) for c in options]
+                options = sorted(options, key=lambda c: (cost_of(c), c.id))[:CANDIDATES_PER_STEP]
+            expanded += [(cost + cost_of(c), chosen + (c,)) for c in options]
         if not expanded:
             break
         beams = sorted(expanded, key=lambda b: (b[0], [c.id for c in b[1]]))[:BEAM_WIDTH]
 
     best = beams[0][1]
-    return [PlannedSlot(i, targets[i], song, _alternatives(best, i, targets[i], available, request))
+    return [PlannedSlot(i, targets[i], song, _alternatives(best, i, targets, available, request))
             for i, song in enumerate(best)]
 
 
-def _alternatives(plan: tuple[Candidate, ...], index: int, target: float, available: list[Candidate],
+def _alternatives(plan: tuple[Candidate, ...], index: int, targets: list[float], available: list[Candidate],
                   request: PlanRequest) -> tuple[Candidate, ...]:
-    """Beste Ersatz-Songs für einen Platz – passend zu Vorgänger und Nachfolger."""
+    """Ersatz-Songs für einen Platz, die zum Song dort passen: ähnliche Energie, gleiches Genre bevorzugt,
+    und harmonisch zu Vorgänger und Nachfolger. Nie ein Song aus dem Set."""
+    song = plan[index]
     used = {c.id for c in plan} | set(request.locked.values())
-    previous = plan[index - 1] if index > 0 else None
+    history = plan[:index]
     following = plan[index + 1] if index + 1 < len(plan) else None
+    previous_target = targets[index - 1] if index else None
 
     def cost(c: Candidate) -> tuple[float, str]:
         after = transition_cost(c, following) if following else 0.0
-        return step_cost(previous, c, target) + after, c.id
+        genre = ALTERNATIVE_GENRE_COST if song.genre and c.genre != song.genre else 0.0
+        return step_cost(history, c, song.energy, previous_target) + after + genre, c.id
 
-    return tuple(sorted((c for c in available if c.id not in used), key=cost)[:ALTERNATIVES])
+    return tuple(sorted((c for c in available if c.id not in used), key=cost)[:ALTERNATIVE_RESERVE])
 
 
 # ==========================================
@@ -375,7 +465,9 @@ def load_pool(db: MasterDatabase, rules: Rules, locked_ids: set[str]) -> tuple[l
                          path=content.FolderPath if is_local_file(content) else "",
                          preview_ms=points.preview_ms, mix_in_ms=points.mix_in_ms, mix_out_ms=points.mix_out_ms,
                          bpm_exact=round((content.BPM or 0) / 100, 2), drop_ms=drop_ms, last_drop_ms=last_drop_ms,
-                         break_ms=break_point(cues))
+                         break_ms=break_point(cues), genre=facts.main_genre,
+                         is_edit=is_edit(content.Artist.Name if content.Artist else "", content.Title or "",
+                                         content.Label.Name if content.Label else ""))
 
     return [candidate(i, relative[i]) for i in matching], [candidate(i, relative[i]) for i in extra_ids]
 
@@ -385,7 +477,7 @@ def song_json(c: Candidate) -> dict:
             "energy": c.energy, "absolute_energy": c.absolute_energy, "energy_source": c.energy_source,
             "path": c.path, "preview_ms": c.preview_ms, "mix_in_ms": c.mix_in_ms, "mix_out_ms": c.mix_out_ms,
             "bpm_exact": c.bpm_exact, "drop_ms": c.drop_ms, "last_drop_ms": c.last_drop_ms,
-            "break_ms": c.break_ms, "on_grid": c.on_grid}
+            "break_ms": c.break_ms, "on_grid": c.on_grid, "genre": c.genre, "is_edit": c.is_edit}
 
 
 def plan_json(plan: list[PlannedSlot], pool_size: int) -> dict:
@@ -422,8 +514,11 @@ def run_plan(request_path: Path) -> None:
         locked = {pos: song_id for pos, song_id in requested_locks.items() if song_id in known}
         slots = int(data.get("slots") or slot_count(int(data.get("minutes", 60)),
                                                     float(data.get("minutes_per_track", 5)), len(pool)))
+        # Ohne Seed aus der App: trotzdem jedes Mal ein neuer Vorschlag
+        seed = data.get("seed")
         request = PlanRequest(curve=curve, slots=min(slots, MAX_SLOTS), locked=locked,
-                              excluded=frozenset(str(i) for i in data.get("excluded") or []))
+                              excluded=frozenset(str(i) for i in data.get("excluded") or []),
+                              seed=int(seed) if seed is not None else random.SystemRandom().randrange(2**32))
         plan = with_beat_grids(db, plan_set(pool + extra, request))
     finally:
         db.close()
