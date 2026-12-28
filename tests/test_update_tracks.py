@@ -27,6 +27,17 @@ class BuildStepsHotCueTests(unittest.TestCase):
         self.assertEqual(command, ["auto_hot_cues.py", "--dry-run", "--last-drop-ergaenzen"])
 
 
+class BuildStepsBeatgridTests(unittest.TestCase):
+    def test_beatgrid_is_fixed_after_analysis_check_and_before_hot_cues(self):
+        scripts = [command[0] for _, command in build_steps(make_args())]
+        self.assertLess(scripts.index("check_analysis.py"), scripts.index("fix_beatgrid.py"))
+        self.assertLess(scripts.index("fix_beatgrid.py"), scripts.index("auto_hot_cues.py"))
+
+    def test_dry_run_is_passed_to_beatgrid_step(self):
+        commands = [command for _, command in build_steps(make_args(dry_run=True))]
+        self.assertIn(["fix_beatgrid.py", "--dry-run"], commands)
+
+
 class BuildStepsExportCheckTests(unittest.TestCase):
     def test_export_check_runs_after_repair_and_before_sorting(self):
         scripts = [command[0] for _, command in build_steps(make_args())]

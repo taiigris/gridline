@@ -11,7 +11,9 @@ Führt nacheinander aus (Beatport-Stream-Tools sind bewusst nicht dabei):
                                      neue Songs zusätzlich in "Neu"
     6. check_analysis.py           – neue und einsortierte Songs ohne Rekordbox-Analyse
                                      in "Tracks/Nicht analysiert" sammeln
-    7. auto_hot_cues.py            – Hot Cues (Intro, Drop, Break, Last Drop, Outro) für die Songs in
+    7. fix_beatgrid.py             – Beatgrid der Songs in "Neu" prüfen und bei klarem Versatz auf die
+                                     Kicks schieben (vor den Hot Cues, die auf dem Grid liegen)
+    8. auto_hot_cues.py            – Hot Cues (Intro, Drop, Break, Last Drop, Outro) für die Songs in
                                      "Neu" setzen; Songs mit unveränderten Gridline-Cues bekommen den
                                      fehlenden Last Drop. Songs mit eigenen Markierungen bleiben unberührt.
 
@@ -47,6 +49,7 @@ def build_steps(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
         ("Export für den XDJ-RX3 prüfen und beheben", ["check_export.py", *common]),
         ("Nach Standardprofil sortieren", ["sort_by_profile.py", *sort_options]),
         ("Analyse prüfen", ["check_analysis.py", *common]),
+        ("Beatgrid prüfen und ausrichten", ["fix_beatgrid.py", *common]),
         ("Hot Cues setzen (inkl. Last Drop)", ["auto_hot_cues.py", *common, "--last-drop-ergaenzen"]),
     ]
 

@@ -23,8 +23,8 @@
 ## Library prep
 
 One button – **Update Tracks** – imports new songs, converts FLAC to AIFF (cues kept), fixes broken files,
-sorts everything into genre/BPM playlists, collects unanalysed songs and sets hot cues
-(Intro, Drop, Break, Last Drop, Outro). Every step also runs on its own.
+sorts everything into genre/BPM playlists, collects unanalysed songs, nudges misaligned beatgrids
+onto the kick and sets hot cues (Intro, Drop, Break, Last Drop, Outro). Every step also runs on its own.
 
 ```
 Tracks/
