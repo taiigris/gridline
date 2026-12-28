@@ -40,7 +40,7 @@ struct ScriptAction: Identifiable, Hashable {
 extension ScriptAction {
     static let updateTracks = ScriptAction(
         id: "update", title: "Update Tracks",
-        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach dem Standardprofil einsortieren (Gridline-Profil: Genre/BPM). Songs, die schon in Rekordbox sind, werden erkannt und übersprungen. Vorher wird geprüft, ob alle Songs auf dem XDJ-RX3 laufen (32-Bit-WAVs werden in 24-Bit-AIFF umgewandelt). Danach werden nicht analysierte Songs in „Tracks/Nicht analysiert“ gesammelt. Bei den analysierten Songs in „Neu“ wird das Beatgrid geprüft und bei Versatz auf die Kicks geschoben, dann bekommen sie Hot Cues inkl. Last Drop.",
+        summary: "Neue Songs aus dem Quellordner aufnehmen (FLAC ➔ AIFF), in „Tracks/All“ und nach dem Standardprofil einsortieren (Gridline-Profil: Genre/BPM). Songs, die schon in Rekordbox sind, werden erkannt und übersprungen. Vorher wird geprüft, ob alle Songs auf dem XDJ-RX3 laufen (32-Bit-WAVs werden in 24-Bit-AIFF umgewandelt). Danach werden nicht analysierte Songs in „Tracks/Nicht analysiert“ gesammelt. Dann wird bei allen Songs das Beatgrid geprüft und bei Versatz auf die Kicks geschoben, und die analysierten Songs in „Neu“ bekommen Hot Cues inkl. Last Drop.",
         symbol: "arrow.triangle.2.circlepath", script: "update_tracks.py",
         needsSource: true, supportsClearNew: true)
 
@@ -106,7 +106,7 @@ extension ScriptAction {
             symbol: "waveform.badge.magnifyingglass", script: "check_analysis.py"),
         ScriptAction(
             id: "beatgrid", title: "Beatgrid ausrichten",
-            summary: "Prüft bei Songs in „Neu“, ob das Beatgrid auf den Kicks liegt, und verschiebt es bei klarem Versatz. Unklare Fälle und Songs mit vorhandenen Markierungen werden nur gemeldet.",
+            summary: "Prüft bei allen Songs, ob das Beatgrid auf den Kicks liegt, und verschiebt es bei Versatz automatisch. Von Gridline gesetzte Hot Cues wandern mit, eigene Cues bleiben. Songs ohne klaren Kick bleiben unverändert.",
             symbol: "metronome", script: "fix_beatgrid.py"),
         ScriptAction.autoHotCues,
         ScriptAction.hotCueLoops,
